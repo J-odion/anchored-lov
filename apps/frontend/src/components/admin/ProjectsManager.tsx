@@ -211,86 +211,112 @@ export function ProjectsManager({ search }: { search: string }) {
           </button>
         </div>
       ) : (
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredProjects.map((project) => {
-            const completedGoals = project.goals.filter((g) => g.completed).length;
-            return (
-              <button
-                key={project._id}
-                type="button"
-                onClick={() => setSelectedId(project._id)}
-                className="text-left rounded-3xl bg-card border border-border/60 p-6 hover:border-maroon/40 hover:shadow-soft transition flex flex-col justify-between gap-5"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide ${STATUS_STYLES[project.status]}`}
+        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left min-w-[760px]">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
+                <tr>
+                  <th className="py-2.5 px-4">Project</th>
+                  <th className="py-2.5 px-4">Status</th>
+                  <th className="py-2.5 px-4">Target Date</th>
+                  <th className="py-2.5 px-4">Funding Progress</th>
+                  <th className="py-2.5 px-4">Spent</th>
+                  <th className="py-2.5 px-4">Net Cash</th>
+                  <th className="py-2.5 px-4">Goals / Team</th>
+                  <th className="py-2.5 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {filteredProjects.map((project) => {
+                  const completedGoals = project.goals.filter(
+                    (g) => g.completed,
+                  ).length;
+                  const pct = Math.min(
+                    100,
+                    Math.max(0, project.cashFlow.fundingProgressPercent || 0),
+                  );
+                  return (
+                    <tr
+                      key={project._id}
+                      onClick={() => setSelectedId(project._id)}
+                      className="hover:bg-slate-50/80 transition-colors cursor-pointer"
                     >
-                      {project.status}
-                    </span>
-                    <span className="text-xs text-muted-foreground flex items-center gap-1">
-                      <Calendar className="h-3.5 w-3.5" />
-                      {project.proposedDate}
-                    </span>
-                  </div>
-
-                  <h3 className="font-display text-xl text-foreground line-clamp-1">
-                    {project.name}
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2 leading-relaxed">
-                    {project.description || "No description added yet."}
-                  </p>
-                </div>
-
-                <div className="space-y-3 pt-3 border-t border-border/50">
-                  <div>
-                    <div className="flex justify-between text-xs mb-1">
-                      <span className="text-muted-foreground">Raised</span>
-                      <span className="font-medium text-foreground">
-                        ₦{project.cashFlow.totalDonations.toLocaleString()} / ₦
-                        {project.cashFlow.budgetAmount.toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full rounded-full bg-cream overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-maroon transition-all"
-                        style={{
-                          width: `${project.cashFlow.fundingProgressPercent}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2 text-[11px] text-muted-foreground">
-                    <div className="bg-cream/60 rounded-xl px-2.5 py-1.5">
-                      <span className="block text-foreground font-semibold">
-                        {completedGoals}/{project.goals.length}
-                      </span>
-                      Goals
-                    </div>
-                    <div className="bg-cream/60 rounded-xl px-2.5 py-1.5">
-                      <span className="block text-foreground font-semibold">
-                        {project.coreTeam.length}
-                      </span>
-                      Team
-                    </div>
-                    <div className="bg-cream/60 rounded-xl px-2.5 py-1.5">
-                      <span
-                        className={`block font-semibold ${
-                          project.cashFlow.netCashBalance < 0
-                            ? "text-red-600"
-                            : "text-emerald-700"
-                        }`}
+                      <td className="py-3 px-4 max-w-xs">
+                        <div className="font-semibold text-slate-900 truncate">
+                          {project.name}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                          {project.description || "No description added yet."}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide ${STATUS_STYLES[project.status]}`}
+                        >
+                          {project.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                        {project.proposedDate}
+                      </td>
+                      <td className="py-3 px-4 min-w-[180px]">
+                        <div className="flex items-center justify-between text-[11px] mb-1 font-mono">
+                          <span className="font-semibold text-slate-900">
+                            ₦{project.cashFlow.totalDonations.toLocaleString()}
+                          </span>
+                          <span className="text-slate-400">
+                            / ₦{project.cashFlow.budgetAmount.toLocaleString()}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-maroon transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 font-mono text-slate-600 whitespace-nowrap">
+                        ₦{project.cashFlow.totalSpent.toLocaleString()}
+                      </td>
+                      <td className="py-3 px-4 font-mono font-bold whitespace-nowrap">
+                        <span
+                          className={
+                            project.cashFlow.netCashBalance < 0
+                              ? "text-rose-600"
+                              : "text-emerald-700"
+                          }
+                        >
+                          ₦{project.cashFlow.netCashBalance.toLocaleString()}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-[11px] text-slate-500 whitespace-nowrap">
+                        <span className="font-semibold text-slate-800">
+                          {completedGoals}/{project.goals.length}
+                        </span>{" "}
+                        goals ·{" "}
+                        <span className="font-semibold text-slate-800">
+                          {project.coreTeam.length}
+                        </span>{" "}
+                        team
+                      </td>
+                      <td
+                        className="py-3 px-4 text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        ₦{project.cashFlow.netCashBalance.toLocaleString()}
-                      </span>
-                      Net Cash
-                    </div>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedId(project._id)}
+                          className="inline-flex items-center h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-medium transition"
+                        >
+                          Manage →
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

@@ -1,13 +1,16 @@
 import {
+  BadRequestException,
+  ConflictException,
   Injectable,
   InternalServerErrorException,
   Logger,
+  NotFoundException,
   OnModuleInit,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   createHmac,
   randomBytes,
@@ -20,7 +23,7 @@ export interface TokenPayload {
   sub: string;
   email: string;
   name: string;
-  role: 'admin';
+  role: 'admin' | 'counselor';
   iat: number;
   exp: number;
 }
@@ -141,7 +144,7 @@ export class AuthService implements OnModuleInit {
       sub: String(user._id),
       email: user.email,
       name: user.name,
-      role: 'admin',
+      role: user.role === 'counselor' ? 'counselor' : 'admin',
       iat: now,
       exp: now + TOKEN_TTL_SECONDS,
     };
@@ -204,7 +207,7 @@ export class AuthService implements OnModuleInit {
       ) as TokenPayload;
       const now = Math.floor(Date.now() / 1000);
       if (
-        payload.role === 'admin' &&
+        (payload.role === 'admin' || payload.role === 'counselor') &&
         typeof payload.exp === 'number' &&
         payload.exp > now
       ) {
@@ -214,5 +217,69 @@ export class AuthService implements OnModuleInit {
     } catch {
       return null;
     }
+  }
+
+  async listUsers() {
+    const users = await this.adminUserModel
+      .find()
+      .select('email name role lastLoginAt createdAt')
+      .sort({ createdAt: 1 })
+      .exec();
+    return users.map((u: any) => ({
+      id: String(u._id),
+      email: u.email,
+      name: u.name,
+      role: u.role,
+      lastLoginAt: u.lastLoginAt,
+      createdAt: u.createdAt,
+    }));
+  }
+
+  async createUser(params: {
+    email: string;
+    name: string;
+    password: string;
+    role?: 'admin' | 'counselor';
+  }) {
+    const normalizedEmail = params.email.trim().toLowerCase();
+    const existing = await this.adminUserModel
+      .findOne({ email: normalizedEmail })
+      .exec();
+    if (existing) {
+      throw new ConflictException('A team account with this email already exists.');
+    }
+
+    const created = await this.adminUserModel.create({
+      email: normalizedEmail,
+      name: params.name.trim(),
+      passwordHash: this.hashPassword(params.password),
+      role: params.role || 'counselor',
+    });
+
+    return {
+      id: String(created._id),
+      email: created.email,
+      name: created.name,
+      role: created.role,
+    };
+  }
+
+  async deleteUser(id: string, requesterEmail?: string) {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid user ID');
+    }
+    const target = await this.adminUserModel.findById(id).exec();
+    if (!target) {
+      throw new NotFoundException('Team account not found');
+    }
+    if (requesterEmail && target.email === requesterEmail.toLowerCase()) {
+      throw new BadRequestException('You cannot delete your own active account.');
+    }
+    const totalCount = await this.adminUserModel.countDocuments().exec();
+    if (totalCount <= 1) {
+      throw new BadRequestException('At least one admin account must remain.');
+    }
+    await this.adminUserModel.findByIdAndDelete(id).exec();
+    return { deleted: true };
   }
 }

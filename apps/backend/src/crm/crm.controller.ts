@@ -4,7 +4,9 @@ import {
   Body,
   Get,
   Patch,
+  Delete,
   Param,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -16,11 +18,22 @@ import { SendEmailDto } from './dto/send-email.dto.js';
 import { UpdateContactStatusDto } from './dto/update-contact-status.dto.js';
 import { UpdateBookingPaymentStatusDto } from './dto/update-booking-payment-status.dto.js';
 import { AddClinicalNoteDto } from './dto/add-clinical-note.dto.js';
+import {
+  AddActivityDto,
+  ImportContactsDto,
+  SendCampaignDto,
+  SubmitFormDto,
+  UpdateBookingSessionDto,
+  UpdateContactDto,
+  UpsertFormDto,
+} from './dto/crm-extended.dto.js';
 import { AdminGuard } from '../auth/admin.guard.js';
 
 @Controller('crm')
 export class CrmController {
   constructor(private readonly crmService: CrmService) {}
+
+  // ── Public Endpoints ─────────────────────────────────────────────────
 
   @Post('leads')
   async createLead(@Body() createLeadDto: CreateLeadDto) {
@@ -36,6 +49,21 @@ export class CrmController {
   async subscribe(@Body() createSubscriberDto: CreateSubscriberDto) {
     return this.crmService.subscribe(createSubscriberDto);
   }
+
+  @Get('forms/public/:slug')
+  async getPublicForm(@Param('slug') slug: string) {
+    return this.crmService.getPublicFormBySlug(slug);
+  }
+
+  @Post('forms/public/:slug/submit')
+  async submitPublicForm(
+    @Param('slug') slug: string,
+    @Body() dto: SubmitFormDto,
+  ) {
+    return this.crmService.submitPublicForm(slug, dto);
+  }
+
+  // ── Admin Contact Endpoints ──────────────────────────────────────────
 
   @UseGuards(AdminGuard)
   @Get('leads')
@@ -53,6 +81,47 @@ export class CrmController {
   @Get('subscribers')
   async getSubscribers() {
     return this.crmService.getSubscribers();
+  }
+
+  @UseGuards(AdminGuard)
+  @Get('contacts')
+  async getAllContacts() {
+    return this.crmService.getAllContacts();
+  }
+
+  @UseGuards(AdminGuard)
+  @Get('contacts/:id')
+  async getContactById(@Param('id') id: string) {
+    return this.crmService.getContactById(id);
+  }
+
+  @UseGuards(AdminGuard)
+  @Patch('contacts/:id')
+  async updateContact(
+    @Param('id') id: string,
+    @Body() dto: UpdateContactDto,
+    @Req() req: any,
+  ) {
+    return this.crmService.updateContact(
+      id,
+      dto,
+      req.adminUser?.name || req.adminUser?.email || 'Admin',
+    );
+  }
+
+  @UseGuards(AdminGuard)
+  @Delete('contacts/:id')
+  async deleteContact(@Param('id') id: string) {
+    return this.crmService.deleteContact(id);
+  }
+
+  @UseGuards(AdminGuard)
+  @Post('contacts/import')
+  async importContacts(@Body() dto: ImportContactsDto, @Req() req: any) {
+    return this.crmService.importContacts(
+      dto,
+      req.adminUser?.name || req.adminUser?.email || 'Admin',
+    );
   }
 
   @UseGuards(AdminGuard)
@@ -78,6 +147,20 @@ export class CrmController {
   }
 
   @UseGuards(AdminGuard)
+  @Patch('contacts/:id/bookings/session')
+  async updateBookingSession(
+    @Param('id') id: string,
+    @Body() dto: UpdateBookingSessionDto,
+    @Req() req: any,
+  ) {
+    return this.crmService.updateBookingSession(
+      id,
+      dto,
+      req.adminUser?.name || req.adminUser?.email || 'Admin',
+    );
+  }
+
+  @UseGuards(AdminGuard)
   @Post('contacts/:id/notes')
   async addClinicalNote(
     @Param('id') id: string,
@@ -92,8 +175,88 @@ export class CrmController {
   }
 
   @UseGuards(AdminGuard)
+  @Post('contacts/:id/activities')
+  async addActivity(
+    @Param('id') id: string,
+    @Body() dto: AddActivityDto,
+    @Req() req: any,
+  ) {
+    return this.crmService.addActivity(
+      id,
+      dto,
+      req.adminUser?.name || req.adminUser?.email || 'Admin',
+    );
+  }
+
+  @UseGuards(AdminGuard)
+  @Get('activities')
+  async getGlobalActivities(@Query('limit') limit?: string) {
+    return this.crmService.getGlobalActivities(limit ? Number(limit) : 60);
+  }
+
+  // ── Email, Campaigns & Reminders ─────────────────────────────────────
+
+  @UseGuards(AdminGuard)
   @Post('email')
-  async sendEmail(@Body() dto: SendEmailDto) {
-    return this.crmService.sendEmailToContact(dto);
+  async sendEmail(@Body() dto: SendEmailDto, @Req() req: any) {
+    return this.crmService.sendEmailToContact(
+      dto,
+      req.adminUser?.name || req.adminUser?.email || 'Admin',
+    );
+  }
+
+  @UseGuards(AdminGuard)
+  @Get('campaigns')
+  async getCampaigns() {
+    return this.crmService.getCampaigns();
+  }
+
+  @UseGuards(AdminGuard)
+  @Post('campaigns/send')
+  async sendCampaign(@Body() dto: SendCampaignDto, @Req() req: any) {
+    return this.crmService.sendCampaign(
+      dto,
+      req.adminUser?.name || req.adminUser?.email || 'Admin',
+    );
+  }
+
+  @UseGuards(AdminGuard)
+  @Post('reminders/send')
+  async sendReminders(@Req() req: any) {
+    return this.crmService.sendUpcomingSessionReminders(
+      req.adminUser?.name || req.adminUser?.email || 'Admin',
+    );
+  }
+
+  // ── Forms Management ─────────────────────────────────────────────────
+
+  @UseGuards(AdminGuard)
+  @Get('forms')
+  async getForms() {
+    return this.crmService.getForms();
+  }
+
+  @UseGuards(AdminGuard)
+  @Post('forms')
+  async createForm(@Body() dto: UpsertFormDto) {
+    return this.crmService.createForm(dto);
+  }
+
+  @UseGuards(AdminGuard)
+  @Patch('forms/:id')
+  async updateForm(@Param('id') id: string, @Body() dto: UpsertFormDto) {
+    return this.crmService.updateForm(id, dto);
+  }
+
+  @UseGuards(AdminGuard)
+  @Delete('forms/:id')
+  async deleteForm(@Param('id') id: string) {
+    return this.crmService.deleteForm(id);
+  }
+
+  @UseGuards(AdminGuard)
+  @Get('forms/:id/submissions')
+  async getFormSubmissions(@Param('id') id: string) {
+    return this.crmService.getFormSubmissions(id);
   }
 }

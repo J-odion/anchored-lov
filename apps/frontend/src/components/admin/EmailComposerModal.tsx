@@ -37,7 +37,7 @@ const TEMPLATES = [
     label: "Welcome Package",
     subject: "Your Welcome Package & Pre-Counseling Forms — Anchored Love",
     body: () =>
-      `We're honored to walk alongside you on this journey. Please review and complete your pre-counseling welcome forms prior to our first session:\n\n[Insert Forms / E-Signature Link]\n\nLet us know if you have any questions at all.`,
+      `We're honored to walk alongside you on this journey. Please review and complete your pre-counseling intake form prior to our first session:\n\n${window.location.origin}/forms/pre-counseling-intake\n\nLet us know if you have any questions at all.`,
   },
 ];
 

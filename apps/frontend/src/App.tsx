@@ -10,6 +10,7 @@ import Contact from "./routes/contact";
 import Book from "./routes/book";
 
 const Projects = lazy(() => import("./routes/projects"));
+const PublicFormPage = lazy(() => import("./routes/public-form"));
 const AdminLogin = lazy(() => import("./routes/admin-login"));
 const AdminDashboard = lazy(() => import("./routes/admin"));
 const AdminContactProfile = lazy(
@@ -60,6 +61,14 @@ export default function App() {
           element={
             <Suspense fallback={<RouteFallback />}>
               <AdminContactProfile />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/forms/:slug"
+          element={
+            <Suspense fallback={<RouteFallback />}>
+              <PublicFormPage />
             </Suspense>
           }
         />

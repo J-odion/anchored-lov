@@ -5,14 +5,35 @@ import {
   ConflictException,
   InternalServerErrorException,
   NotFoundException,
+  OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Contact, ContactDocument } from './schemas/contact.schema.js';
+import {
+  EmailCampaign,
+  EmailCampaignDocument,
+} from './schemas/email-campaign.schema.js';
+import {
+  FormSubmission,
+  FormSubmissionDocument,
+  IntakeForm,
+  IntakeFormDocument,
+} from './schemas/intake-form.schema.js';
 import { CreateLeadDto } from './dto/create-lead.dto.js';
 import { CreateClientDto } from './dto/create-client.dto.js';
 import { CreateSubscriberDto } from './dto/create-subscriber.dto.js';
 import { SendEmailDto } from './dto/send-email.dto.js';
+import {
+  AddActivityDto,
+  ImportContactsDto,
+  SendCampaignDto,
+  SubmitFormDto,
+  UpdateBookingSessionDto,
+  UpdateContactDto,
+  UpsertFormDto,
+} from './dto/crm-extended.dto.js';
 import { ConfigService } from '@nestjs/config';
 import { EmailService } from '../email/email.service.js';
 import { SettingsService } from '../settings/settings.service.js';
@@ -20,7 +41,7 @@ import { getExpectedAmountKobo } from './pricing.js';
 import axios from 'axios';
 
 @Injectable()
-export class CrmService {
+export class CrmService implements OnModuleInit {
   private readonly logger = new Logger(CrmService.name);
 
   constructor(
@@ -28,7 +49,108 @@ export class CrmService {
     private readonly configService: ConfigService,
     private readonly emailService: EmailService,
     private readonly settingsService: SettingsService,
+    @Optional()
+    @InjectModel(EmailCampaign.name)
+    private campaignModel?: Model<EmailCampaignDocument>,
+    @Optional()
+    @InjectModel(IntakeForm.name)
+    private intakeFormModel?: Model<IntakeFormDocument>,
+    @Optional()
+    @InjectModel(FormSubmission.name)
+    private formSubmissionModel?: Model<FormSubmissionDocument>,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    await this.seedDefaultForms();
+  }
+
+  private async seedDefaultForms(): Promise<void> {
+    if (!this.intakeFormModel) return;
+    try {
+      const count = await this.intakeFormModel.countDocuments().exec();
+      if (count > 0) return;
+
+      await this.intakeFormModel.insertMany([
+        {
+          slug: 'pre-counseling-intake',
+          title: 'Pre-Counseling Intake Form',
+          description:
+            'Please complete this confidential form prior to your first Anchored Love session so your counselor can prepare thoughtfully.',
+          isActive: true,
+          isSystem: true,
+          fields: [
+            {
+              id: 'service_focus',
+              label: 'Counseling Focus',
+              type: 'select',
+              required: true,
+              options: [
+                'Individual Counseling',
+                'Couples / Marriage Counseling',
+                'Premarital Counseling',
+                'Family Counseling',
+              ],
+            },
+            {
+              id: 'primary_goals',
+              label: 'What are your primary goals for counseling?',
+              type: 'textarea',
+              required: true,
+              placeholder: 'Share what you hope to work through together...',
+            },
+            {
+              id: 'previous_counseling',
+              label: 'Have you attended counseling before?',
+              type: 'select',
+              required: false,
+              options: ['No, this is my first time', 'Yes, previously'],
+            },
+            {
+              id: 'additional_context',
+              label: 'Anything else you want your counselor to know?',
+              type: 'textarea',
+              required: false,
+              placeholder: 'Optional context, schedules, or prayer requests...',
+            },
+          ],
+        },
+        {
+          slug: 'post-session-feedback',
+          title: 'Post-Session Client Feedback',
+          description:
+            'Thank you for walking with Anchored Love. Your feedback helps us serve individuals, couples, and families even better.',
+          isActive: true,
+          isSystem: true,
+          fields: [
+            {
+              id: 'experience_rating',
+              label: 'How would you rate your session experience? (1-5)',
+              type: 'rating',
+              required: true,
+              options: ['1', '2', '3', '4', '5'],
+            },
+            {
+              id: 'helpful_part',
+              label: 'What was most helpful about your session?',
+              type: 'textarea',
+              required: true,
+              placeholder: 'Share your thoughts...',
+            },
+            {
+              id: 'testimonial_permission',
+              label: 'May we share an anonymized quote on our website?',
+              type: 'select',
+              required: false,
+              options: ['Yes, anonymized', 'No, keep private'],
+            },
+          ],
+        },
+      ]);
+      this.logger.log('Seeded default Anchored Love intake & feedback forms');
+    } catch (err) {
+      this.logger.warn('Could not seed default forms', err);
+    }
+  }
 
   async createLead(createLeadDto: CreateLeadDto): Promise<Contact> {
     const normalizedEmail = createLeadDto.email.trim().toLowerCase();
@@ -49,6 +171,13 @@ export class CrmService {
             service: createLeadDto.service,
             message: createLeadDto.message,
           },
+          activities: {
+            type: 'note',
+            subject: `New Inquiry: ${createLeadDto.service || 'General'}`,
+            description: createLeadDto.message || 'Submitted contact form',
+            author: 'Website',
+            createdAt: new Date(),
+          },
         },
       },
       { new: true, upsert: true },
@@ -68,7 +197,6 @@ export class CrmService {
   async createClient(createClientDto: CreateClientDto): Promise<Contact> {
     const normalizedEmail = createClientDto.email.trim().toLowerCase();
 
-    // Validate service & expected price server-side
     const exchangeRate = await this.settingsService.getUsdToNgnRate();
     const expectedAmountKobo = getExpectedAmountKobo(
       createClientDto.service,
@@ -105,7 +233,6 @@ export class CrmService {
         );
       }
 
-      // Check for replay attacks
       const existingBooking = await this.contactModel.findOne({
         'bookings.paystackReference': reference,
       });
@@ -171,6 +298,7 @@ export class CrmService {
       paystackReference: reference,
       paymentMethod,
       paymentStatus,
+      sessionStatus: 'scheduled' as const,
       transferNote: createClientDto.transferNote?.trim() || undefined,
       ...(paymentStatus === 'approved' ? { paymentApprovedAt: new Date() } : {}),
       amountPaid: verifiedAmountNgn,
@@ -184,9 +312,20 @@ export class CrmService {
           phone: createClientDto.phone,
           location: createClientDto.location,
           status: 'client',
+          pipelineStage:
+            paymentStatus === 'approved'
+              ? 'active_client'
+              : 'consultation_booked',
         },
         $push: {
           bookings: booking,
+          activities: {
+            type: 'booking',
+            subject: `Booked ${createClientDto.service}`,
+            description: `₦${verifiedAmountNgn.toLocaleString()} via ${paymentMethod} (${paymentStatus})`,
+            author: 'Website',
+            createdAt: new Date(),
+          },
         },
       },
       { new: true, upsert: true },
@@ -226,6 +365,83 @@ export class CrmService {
       .exec();
   }
 
+  async getAllContacts(): Promise<Contact[]> {
+    return this.contactModel.find().sort({ updatedAt: -1 }).exec();
+  }
+
+  async getContactById(id: string): Promise<Contact> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid contact ID');
+    }
+    const contact = await this.contactModel.findById(id).exec();
+    if (!contact) {
+      throw new NotFoundException('Contact not found');
+    }
+    return contact;
+  }
+
+  async updateContact(
+    id: string,
+    dto: UpdateContactDto,
+    author = 'Admin',
+  ): Promise<Contact> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid contact ID');
+    }
+
+    const updateFields: Record<string, any> = {};
+    if (dto.name !== undefined) updateFields.name = dto.name.trim();
+    if (dto.email !== undefined)
+      updateFields.email = dto.email.trim().toLowerCase();
+    if (dto.phone !== undefined) updateFields.phone = dto.phone.trim();
+    if (dto.location !== undefined) updateFields.location = dto.location.trim();
+    if (dto.status !== undefined) updateFields.status = dto.status;
+    if (dto.isSubscriber !== undefined)
+      updateFields.isSubscriber = dto.isSubscriber;
+    if (dto.pipelineStage !== undefined)
+      updateFields.pipelineStage = dto.pipelineStage;
+    if (dto.tags !== undefined) {
+      updateFields.tags = Array.from(
+        new Set(dto.tags.map((t) => t.trim().toLowerCase()).filter(Boolean)),
+      );
+    }
+
+    const updated = await this.contactModel
+      .findByIdAndUpdate(
+        id,
+        {
+          $set: updateFields,
+          $push: {
+            activities: {
+              type: 'status_change',
+              subject: 'Contact details updated',
+              description: Object.keys(updateFields).join(', '),
+              author,
+              createdAt: new Date(),
+            },
+          },
+        },
+        { new: true },
+      )
+      .exec();
+
+    if (!updated) {
+      throw new NotFoundException('Contact not found');
+    }
+    return updated;
+  }
+
+  async deleteContact(id: string): Promise<{ deleted: boolean }> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid contact ID');
+    }
+    const res = await this.contactModel.findByIdAndDelete(id).exec();
+    if (!res) {
+      throw new NotFoundException('Contact not found');
+    }
+    return { deleted: true };
+  }
+
   async updateContactStatus(
     id: string,
     status: 'lead' | 'client',
@@ -234,7 +450,17 @@ export class CrmService {
       throw new BadRequestException('Invalid contact ID');
     }
     const updated = await this.contactModel
-      .findByIdAndUpdate(id, { $set: { status } }, { new: true })
+      .findByIdAndUpdate(
+        id,
+        {
+          $set: {
+            status,
+            pipelineStage:
+              status === 'client' ? 'active_client' : 'new_inquiry',
+          },
+        },
+        { new: true },
+      )
       .exec();
     if (!updated) {
       throw new NotFoundException('Contact not found');
@@ -242,7 +468,60 @@ export class CrmService {
     return updated;
   }
 
-  async sendEmailToContact(dto: SendEmailDto) {
+  async importContacts(dto: ImportContactsDto, author = 'Admin') {
+    let added = 0;
+    let updated = 0;
+    let skipped = 0;
+    const tag = dto.tag?.trim().toLowerCase();
+
+    for (const row of dto.contacts) {
+      const email = row.email?.trim().toLowerCase();
+      if (!email || !email.includes('@')) {
+        skipped++;
+        continue;
+      }
+
+      const existing = await this.contactModel.findOne({ email }).exec();
+      if (existing) {
+        if (row.name && !existing.name) existing.name = row.name.trim();
+        if (row.phone && !existing.phone) existing.phone = row.phone.trim();
+        if (row.location && !existing.location)
+          existing.location = row.location.trim();
+        if (dto.markAsSubscriber) existing.isSubscriber = true;
+        if (tag && !existing.tags.includes(tag)) {
+          existing.tags.push(tag);
+        }
+        await existing.save();
+        updated++;
+      } else {
+        await this.contactModel.create({
+          email,
+          name: row.name?.trim() || '',
+          phone: row.phone?.trim() || '',
+          location: row.location?.trim() || '',
+          status: row.status || 'lead',
+          pipelineStage:
+            row.status === 'client' ? 'active_client' : 'new_inquiry',
+          isSubscriber: Boolean(dto.markAsSubscriber),
+          tags: tag ? [tag] : [],
+          activities: [
+            {
+              type: 'note',
+              subject: 'Imported via CSV',
+              description: tag ? `Tagged with "${tag}"` : 'Bulk CSV import',
+              author,
+              createdAt: new Date(),
+            },
+          ],
+        });
+        added++;
+      }
+    }
+
+    return { added, updated, skipped };
+  }
+
+  async sendEmailToContact(dto: SendEmailDto, author = 'Admin') {
     const normalizedEmail = dto.to.trim().toLowerCase();
     const { id } = await this.emailService.sendDirectEmail({
       to: normalizedEmail,
@@ -261,6 +540,13 @@ export class CrmService {
               message: dto.message,
               resendId: id ?? undefined,
               sentAt: new Date(),
+            },
+            activities: {
+              type: 'email',
+              subject: `Email sent: ${dto.subject}`,
+              description: dto.message.slice(0, 240),
+              author,
+              createdAt: new Date(),
             },
           },
         },
@@ -294,7 +580,15 @@ export class CrmService {
     booking.paymentStatus = paymentStatus;
     if (paymentStatus === 'approved') {
       booking.paymentApprovedAt = new Date();
+      contact.pipelineStage = 'active_client';
     }
+    contact.activities.push({
+      type: 'booking',
+      subject: `Payment ${paymentStatus}: ${booking.service || 'Session'}`,
+      description: `Ref: ${reference}`,
+      author: 'Admin',
+      createdAt: new Date(),
+    });
     await contact.save();
 
     if (paymentStatus === 'approved' && !wasApproved) {
@@ -304,6 +598,51 @@ export class CrmService {
       );
     }
 
+    return contact;
+  }
+
+  async updateBookingSession(
+    contactId: string,
+    dto: UpdateBookingSessionDto,
+    author = 'Admin',
+  ): Promise<Contact> {
+    if (!Types.ObjectId.isValid(contactId)) {
+      throw new BadRequestException('Invalid contact ID');
+    }
+    const contact = await this.contactModel.findById(contactId).exec();
+    if (!contact) {
+      throw new NotFoundException('Contact not found');
+    }
+
+    const booking = contact.bookings.find(
+      (b) => b.paystackReference === dto.reference,
+    );
+    if (!booking) {
+      throw new NotFoundException('Booking not found for this reference');
+    }
+
+    if (dto.sessionStatus !== undefined)
+      booking.sessionStatus = dto.sessionStatus;
+    if (dto.preferredDate !== undefined)
+      booking.preferredDate = dto.preferredDate;
+    if (dto.preferredTime !== undefined)
+      booking.preferredTime = dto.preferredTime;
+    if (dto.meetingLink !== undefined)
+      booking.meetingLink = dto.meetingLink.trim();
+
+    if (dto.sessionStatus === 'completed') {
+      contact.pipelineStage = 'completed';
+    }
+
+    contact.activities.push({
+      type: 'meeting',
+      subject: `Session updated (${booking.sessionStatus || 'scheduled'})`,
+      description: `${booking.service} · ${booking.preferredDate || 'No date'} ${booking.preferredTime || ''}${booking.meetingLink ? ` · Link saved` : ''}`,
+      author,
+      createdAt: new Date(),
+    });
+
+    await contact.save();
     return contact;
   }
 
@@ -330,6 +669,377 @@ export class CrmService {
       throw new NotFoundException('Contact not found');
     }
     return updated;
+  }
+
+  async addActivity(id: string, dto: AddActivityDto, author = 'Admin') {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid contact ID');
+    }
+    const updated = await this.contactModel
+      .findByIdAndUpdate(
+        id,
+        {
+          $push: {
+            activities: {
+              type: dto.type,
+              subject: dto.subject.trim(),
+              description: dto.description?.trim() || '',
+              author,
+              createdAt: new Date(),
+            },
+          },
+        },
+        { new: true },
+      )
+      .exec();
+    if (!updated) {
+      throw new NotFoundException('Contact not found');
+    }
+    return updated;
+  }
+
+  async getGlobalActivities(limit = 60) {
+    const contacts = await this.contactModel
+      .find({ 'activities.0': { $exists: true } })
+      .select('name email status activities')
+      .exec();
+
+    const feed: {
+      id: string;
+      contactId: string;
+      contactName: string;
+      contactEmail: string;
+      type: string;
+      subject: string;
+      description?: string;
+      author: string;
+      createdAt: Date;
+    }[] = [];
+
+    for (const c of contacts) {
+      (c.activities || []).forEach((act, idx) => {
+        feed.push({
+          id: `${c._id}-${idx}-${new Date(act.createdAt || 0).getTime()}`,
+          contactId: String(c._id),
+          contactName: c.name || c.email,
+          contactEmail: c.email,
+          type: act.type,
+          subject: act.subject,
+          description: act.description,
+          author: act.author || 'Admin',
+          createdAt: act.createdAt || new Date(),
+        });
+      });
+    }
+
+    return feed
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      )
+      .slice(0, limit);
+  }
+
+  async getCampaigns() {
+    if (!this.campaignModel) return [];
+    return this.campaignModel.find().sort({ sentAt: -1 }).exec();
+  }
+
+  async sendCampaign(dto: SendCampaignDto, author = 'Admin') {
+    if (!this.campaignModel) {
+      throw new InternalServerErrorException('Campaigns storage not ready');
+    }
+
+    const filter: Record<string, any> = {};
+    if (dto.audienceType === 'subscribers') {
+      filter.isSubscriber = true;
+    } else if (dto.audienceType === 'clients') {
+      filter.status = 'client';
+    } else if (dto.audienceType === 'leads') {
+      filter.status = 'lead';
+    } else if (dto.audienceType === 'tag') {
+      if (!dto.audienceTag?.trim()) {
+        throw new BadRequestException('Please provide a tag to target.');
+      }
+      filter.tags = dto.audienceTag.trim().toLowerCase();
+    }
+
+    const recipients = await this.contactModel.find(filter).exec();
+    if (recipients.length === 0) {
+      throw new BadRequestException(
+        'No contacts matched the selected audience.',
+      );
+    }
+
+    let sentCount = 0;
+    let failedCount = 0;
+
+    for (const recipient of recipients) {
+      try {
+        const personalizedMessage = dto.message.replace(
+          /\{\{name\}\}/gi,
+          recipient.name || 'Friend',
+        );
+        const { id } = await this.emailService.sendDirectEmail({
+          to: recipient.email,
+          recipientName: recipient.name,
+          subject: dto.subject,
+          message: personalizedMessage,
+        });
+        sentCount++;
+
+        await this.contactModel.findByIdAndUpdate(recipient._id, {
+          $push: {
+            emailLogs: {
+              subject: dto.subject,
+              message: personalizedMessage,
+              resendId: id ?? undefined,
+              sentAt: new Date(),
+            },
+          },
+        });
+      } catch (err) {
+        failedCount++;
+        this.logger.warn(
+          `Campaign send failed for ${recipient.email}`,
+          err instanceof Error ? err.message : err,
+        );
+      }
+    }
+
+    const status =
+      failedCount === 0 ? 'sent' : sentCount > 0 ? 'partial' : 'failed';
+
+    const campaign = await this.campaignModel.create({
+      subject: dto.subject.trim(),
+      message: dto.message.trim(),
+      audienceType: dto.audienceType,
+      audienceTag: dto.audienceTag?.trim().toLowerCase() || undefined,
+      recipientCount: recipients.length,
+      sentCount,
+      failedCount,
+      status,
+      createdBy: author,
+      sentAt: new Date(),
+    });
+
+    return campaign;
+  }
+
+  async sendUpcomingSessionReminders(author = 'Admin') {
+    const today = new Date();
+    const tomorrow = new Date(today);
+    tomorrow.setDate(today.getDate() + 1);
+
+    const fmt = (d: Date) => d.toISOString().slice(0, 10);
+    const targetDates = new Set([fmt(today), fmt(tomorrow)]);
+
+    const clients = await this.contactModel
+      .find({ status: 'client', 'bookings.0': { $exists: true } })
+      .exec();
+
+    let sent = 0;
+    let skipped = 0;
+
+    for (const c of clients) {
+      let modified = false;
+      for (const b of c.bookings || []) {
+        const isEligible =
+          (!b.paymentStatus || b.paymentStatus === 'approved') &&
+          (!b.sessionStatus || b.sessionStatus === 'scheduled') &&
+          b.preferredDate &&
+          targetDates.has(b.preferredDate) &&
+          !b.reminderSentAt;
+
+        if (!isEligible) continue;
+
+        try {
+          const msg = `This is a warm reminder of your upcoming ${b.service || 'counseling'} session scheduled for ${b.preferredDate}${b.preferredTime ? ` at ${b.preferredTime}` : ''} (${b.sessionType || 'Online'}).${b.meetingLink ? `\n\nMeeting Link: ${b.meetingLink}` : ''}\n\nWe look forward to seeing you.`;
+          await this.emailService.sendDirectEmail({
+            to: c.email,
+            recipientName: c.name,
+            subject: `Reminder: Your Upcoming Counseling Session (${b.preferredDate}) — Anchored Love`,
+            message: msg,
+          });
+          b.reminderSentAt = new Date();
+          c.activities.push({
+            type: 'email',
+            subject: `Session reminder sent (${b.preferredDate})`,
+            description: b.service,
+            author,
+            createdAt: new Date(),
+          });
+          modified = true;
+          sent++;
+        } catch {
+          skipped++;
+        }
+      }
+      if (modified) {
+        await c.save();
+      }
+    }
+
+    return { sent, skipped, targetDates: Array.from(targetDates) };
+  }
+
+  // ── Forms & Submissions ──────────────────────────────────────────────
+
+  async getForms() {
+    if (!this.intakeFormModel) return [];
+    const forms = await this.intakeFormModel
+      .find()
+      .sort({ createdAt: -1 })
+      .lean()
+      .exec();
+    const counts = this.formSubmissionModel
+      ? await this.formSubmissionModel
+          .aggregate([{ $group: { _id: '$formId', count: { $sum: 1 } } }])
+          .exec()
+      : [];
+    const countMap = new Map<string, number>(
+      counts.map((c: any) => [String(c._id), c.count]),
+    );
+    return forms.map((f: any) => ({
+      ...f,
+      submissionCount: countMap.get(String(f._id)) || 0,
+    }));
+  }
+
+  async createForm(dto: UpsertFormDto) {
+    if (!this.intakeFormModel) {
+      throw new InternalServerErrorException('Forms storage not ready');
+    }
+    const slug = dto.slug
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-');
+    const existing = await this.intakeFormModel.findOne({ slug }).exec();
+    if (existing) {
+      throw new ConflictException(`A form with slug "${slug}" already exists.`);
+    }
+    return this.intakeFormModel.create({
+      slug,
+      title: dto.title.trim(),
+      description: dto.description?.trim() || '',
+      isActive: dto.isActive ?? true,
+      fields: dto.fields,
+    });
+  }
+
+  async updateForm(id: string, dto: UpsertFormDto) {
+    if (!this.intakeFormModel) {
+      throw new InternalServerErrorException('Forms storage not ready');
+    }
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid form ID');
+    }
+    const slug = dto.slug
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-');
+    const updated = await this.intakeFormModel
+      .findByIdAndUpdate(
+        id,
+        {
+          $set: {
+            slug,
+            title: dto.title.trim(),
+            description: dto.description?.trim() || '',
+            isActive: dto.isActive ?? true,
+            fields: dto.fields,
+          },
+        },
+        { new: true },
+      )
+      .exec();
+    if (!updated) throw new NotFoundException('Form not found');
+    return updated;
+  }
+
+  async deleteForm(id: string) {
+    if (!this.intakeFormModel) {
+      throw new InternalServerErrorException('Forms storage not ready');
+    }
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid form ID');
+    }
+    const form = await this.intakeFormModel.findById(id).exec();
+    if (!form) throw new NotFoundException('Form not found');
+    if (form.isSystem) {
+      throw new BadRequestException(
+        'Default system forms cannot be deleted, but you can edit them.',
+      );
+    }
+    await this.intakeFormModel.findByIdAndDelete(id).exec();
+    return { deleted: true };
+  }
+
+  async getFormSubmissions(formId?: string) {
+    if (!this.formSubmissionModel) return [];
+    const filter = formId ? { formId } : {};
+    return this.formSubmissionModel
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .exec();
+  }
+
+  async getPublicFormBySlug(slug: string) {
+    if (!this.intakeFormModel) {
+      throw new NotFoundException('Form not found');
+    }
+    const form = await this.intakeFormModel
+      .findOne({ slug: slug.trim().toLowerCase(), isActive: true })
+      .exec();
+    if (!form) {
+      throw new NotFoundException('Form not found or no longer active');
+    }
+    return form;
+  }
+
+  async submitPublicForm(slug: string, dto: SubmitFormDto) {
+    if (!this.intakeFormModel || !this.formSubmissionModel) {
+      throw new InternalServerErrorException('Forms storage not ready');
+    }
+    const form = await this.getPublicFormBySlug(slug);
+    const email = dto.respondentEmail?.trim().toLowerCase();
+
+    const submission = await this.formSubmissionModel.create({
+      formId: String(form._id),
+      formSlug: form.slug,
+      formTitle: form.title,
+      respondentName: dto.respondentName?.trim() || undefined,
+      respondentEmail: email || undefined,
+      answers: dto.answers || {},
+    });
+
+    if (email) {
+      await this.contactModel.findOneAndUpdate(
+        { email },
+        {
+          $setOnInsert: {
+            status: 'lead',
+            pipelineStage: 'new_inquiry',
+          },
+          ...(dto.respondentName ? { $set: { name: dto.respondentName } } : {}),
+          $push: {
+            activities: {
+              type: 'form',
+              subject: `Submitted form: ${form.title}`,
+              description: Object.entries(dto.answers || {})
+                .slice(0, 3)
+                .map(([k, v]) => `${k}: ${v}`)
+                .join(' · '),
+              author: 'Client',
+              createdAt: new Date(),
+            },
+          },
+        },
+        { upsert: true },
+      );
+    }
+
+    return submission;
   }
 
   async recordVerifiedBookingFromWebhook(params: {
@@ -361,6 +1071,7 @@ export class CrmService {
       preferredTime: params.preferredTime,
       needs: params.needs,
       paystackReference: reference,
+      sessionStatus: 'scheduled' as const,
       amountPaid: params.amountPaid,
     };
 
@@ -372,6 +1083,7 @@ export class CrmService {
           ...(params.phone ? { phone: params.phone } : {}),
           ...(params.location ? { location: params.location } : {}),
           status: 'client',
+          pipelineStage: 'active_client',
         },
         $push: { bookings: booking },
       },

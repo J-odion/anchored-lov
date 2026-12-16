@@ -1,8 +1,18 @@
-import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service.js';
 import { AdminLoginDto } from './dto/admin-login.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { CreateTeamUserDto } from './dto/create-team-user.dto.js';
 import { AdminGuard } from './admin.guard.js';
 
 @Controller('auth')
@@ -32,5 +42,23 @@ export class AuthController {
       dto.currentPassword,
       dto.newPassword,
     );
+  }
+
+  @UseGuards(AdminGuard)
+  @Get('users')
+  listUsers() {
+    return this.authService.listUsers();
+  }
+
+  @UseGuards(AdminGuard)
+  @Post('users')
+  createUser(@Body() dto: CreateTeamUserDto) {
+    return this.authService.createUser(dto);
+  }
+
+  @UseGuards(AdminGuard)
+  @Delete('users/:id')
+  deleteUser(@Param('id') id: string, @Req() req: any) {
+    return this.authService.deleteUser(id, req.adminUser?.email);
   }
 }

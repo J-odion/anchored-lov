@@ -1,14 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
+  Activity,
   CalendarDays,
   CheckSquare,
   ExternalLink,
+  FileText,
   FolderKanban,
+  Kanban,
   LayoutDashboard,
   LogOut,
   Mail,
   Menu,
+  Send,
   Settings,
   UserCheck,
   Users,
@@ -19,22 +23,30 @@ import {
 export type AdminSection =
   | "dashboard"
   | "approvals"
+  | "pipeline"
   | "clients"
   | "leads"
   | "sessions"
+  | "campaigns"
+  | "forms"
   | "projects"
   | "subscribers"
+  | "activities"
   | "finance"
   | "settings";
 
 export const SECTION_LABELS: Record<AdminSection, string> = {
   dashboard: "Dashboard",
   approvals: "Approvals",
+  pipeline: "Pipeline",
   clients: "Clients & Bookings",
   leads: "Leads & Inquiries",
   sessions: "Sessions",
+  campaigns: "Email Campaigns",
+  forms: "Intake Forms",
   projects: "Projects & Causes",
   subscribers: "Subscribers",
+  activities: "Activity Log",
   finance: "Payments & Ledger",
   settings: "Settings",
 };
@@ -82,6 +94,7 @@ export function AdminShell({
       badge: counts.approvals,
       badgeTone: counts.approvals > 0 ? "alert" : "neutral",
     },
+    { id: "pipeline", label: "Pipeline", icon: Kanban },
     {
       id: "clients",
       label: "Clients & Bookings",
@@ -100,6 +113,8 @@ export function AdminShell({
       icon: CalendarDays,
       badge: counts.sessions,
     },
+    { id: "campaigns", label: "Email Campaigns", icon: Send },
+    { id: "forms", label: "Intake Forms", icon: FileText },
     {
       id: "projects",
       label: "Projects & Causes",
@@ -112,6 +127,7 @@ export function AdminShell({
       icon: Mail,
       badge: counts.subscribers,
     },
+    { id: "activities", label: "Activity Log", icon: Activity },
     { id: "finance", label: "Payments & Ledger", icon: Wallet },
     { id: "settings", label: "Settings", icon: Settings },
   ];
@@ -158,7 +174,7 @@ export function AdminShell({
         />
       )}
 
-      {/* Sidebar - Desktop fixed / Mobile slide-over drawer */}
+      {/* Sidebar */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 w-[270px] bg-[#111] text-[#8f8f8f] border-r border-[#222] flex flex-col shrink-0 transition-transform duration-200 ease-in-out lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:w-[240px] ${
           mobileMenuOpen

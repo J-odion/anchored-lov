@@ -3,6 +3,30 @@ import { Document } from 'mongoose';
 
 export type ContactDocument = Contact & Document;
 
+export type PipelineStage =
+  | 'new_inquiry'
+  | 'consultation_booked'
+  | 'active_client'
+  | 'completed'
+  | 'archived';
+
+export type SessionStatus =
+  | 'scheduled'
+  | 'completed'
+  | 'no_show'
+  | 'rescheduled'
+  | 'canceled';
+
+export type ActivityType =
+  | 'note'
+  | 'call'
+  | 'whatsapp'
+  | 'email'
+  | 'meeting'
+  | 'status_change'
+  | 'booking'
+  | 'form';
+
 @Schema({ _id: false })
 export class Inquiry {
   @Prop()
@@ -50,6 +74,19 @@ export class Booking {
   })
   paymentStatus: 'pending' | 'approved' | 'rejected';
 
+  @Prop({
+    type: String,
+    enum: ['scheduled', 'completed', 'no_show', 'rescheduled', 'canceled'],
+    default: 'scheduled',
+  })
+  sessionStatus: SessionStatus;
+
+  @Prop()
+  meetingLink?: string;
+
+  @Prop()
+  reminderSentAt?: Date;
+
   @Prop()
   transferNote?: string;
 
@@ -93,6 +130,38 @@ export class ClinicalNote {
 }
 export const ClinicalNoteSchema = SchemaFactory.createForClass(ClinicalNote);
 
+@Schema({ _id: false })
+export class ActivityEntry {
+  @Prop({
+    type: String,
+    enum: [
+      'note',
+      'call',
+      'whatsapp',
+      'email',
+      'meeting',
+      'status_change',
+      'booking',
+      'form',
+    ],
+    default: 'note',
+  })
+  type: ActivityType;
+
+  @Prop({ required: true })
+  subject: string;
+
+  @Prop()
+  description?: string;
+
+  @Prop({ default: 'Admin' })
+  author: string;
+
+  @Prop({ default: Date.now })
+  createdAt: Date;
+}
+export const ActivityEntrySchema = SchemaFactory.createForClass(ActivityEntry);
+
 @Schema({ timestamps: true })
 export class Contact {
   @Prop({ required: true, unique: true })
@@ -113,6 +182,22 @@ export class Contact {
   @Prop({ default: 'lead' })
   status: string; // 'lead', 'client'
 
+  @Prop({
+    type: String,
+    enum: [
+      'new_inquiry',
+      'consultation_booked',
+      'active_client',
+      'completed',
+      'archived',
+    ],
+    default: 'new_inquiry',
+  })
+  pipelineStage: PipelineStage;
+
+  @Prop({ type: [String], default: [] })
+  tags: string[];
+
   @Prop({ type: [InquirySchema], default: [] })
   inquiries: Inquiry[];
 
@@ -124,6 +209,9 @@ export class Contact {
 
   @Prop({ type: [ClinicalNoteSchema], default: [] })
   clinicalNotes: ClinicalNote[];
+
+  @Prop({ type: [ActivityEntrySchema], default: [] })
+  activities: ActivityEntry[];
 }
 
 export const ContactSchema = SchemaFactory.createForClass(Contact);

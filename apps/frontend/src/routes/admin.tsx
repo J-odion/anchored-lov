@@ -25,6 +25,7 @@ import {
   RefreshCw,
   Search,
   TrendingUp,
+  Upload,
   UserPlus,
   Users,
   XCircle,
@@ -35,11 +36,14 @@ import {
   AdminShell,
   type AdminSection,
 } from "@/components/admin/AdminShell";
+import { ActivityFeed } from "@/components/admin/ActivityFeed";
 import { AddContactModal } from "@/components/admin/AddContactModal";
 import {
   ApprovalsQueue,
   type ApprovalItem,
 } from "@/components/admin/ApprovalsQueue";
+import { CampaignsManager } from "@/components/admin/CampaignsManager";
+import { CsvImportModal } from "@/components/admin/CsvImportModal";
 import {
   EmailComposerModal,
   type EmailTarget,
@@ -49,6 +53,11 @@ import {
   FinanceLedger,
   type LedgerEntry,
 } from "@/components/admin/FinanceLedger";
+import { FormsManager } from "@/components/admin/FormsManager";
+import {
+  PipelineBoard,
+  type PipelineStage,
+} from "@/components/admin/PipelineBoard";
 import {
   ProjectsManager,
   type ProjectRecord,
@@ -56,6 +65,7 @@ import {
 import {
   SessionsView,
   type ScheduledSession,
+  type SessionStatus,
 } from "@/components/admin/SessionsView";
 import { SettingsManager } from "@/components/admin/SettingsManager";
 
@@ -74,6 +84,8 @@ interface Booking {
   paystackReference?: string;
   paymentMethod?: "paystack" | "bank_transfer";
   paymentStatus?: "pending" | "approved" | "rejected";
+  sessionStatus?: SessionStatus;
+  meetingLink?: string;
   transferNote?: string;
   amountPaid?: number;
   createdAt?: string;
@@ -86,6 +98,8 @@ interface ContactRecord {
   phone?: string;
   location?: string;
   status: "lead" | "client";
+  pipelineStage?: PipelineStage;
+  tags?: string[];
   isSubscriber: boolean;
   inquiries: Inquiry[];
   bookings: Booking[];
@@ -133,6 +147,7 @@ export default function AdminDashboard() {
   >("all");
   const [emailTarget, setEmailTarget] = useState<EmailTarget | null>(null);
   const [showAddContact, setShowAddContact] = useState(false);
+  const [showCsvImport, setShowCsvImport] = useState(false);
 
   useEffect(() => {
     const token = getAdminToken();
@@ -442,6 +457,8 @@ export default function AdminDashboard() {
             preferredDate: b.preferredDate,
             preferredTime: b.preferredTime,
             paymentStatus: b.paymentStatus || "approved",
+            sessionStatus: b.sessionStatus || "scheduled",
+            meetingLink: b.meetingLink,
             needs: b.needs,
             reference: b.paystackReference,
           });
@@ -628,6 +645,20 @@ export default function AdminDashboard() {
         .map(({ label, revenue }) => ({ date: label, revenue })),
     };
   }, [clients, projects, approvalItems]);
+
+  // Combined unique contacts & tags for Pipeline, Activity Log, and Campaigns
+  const { allContacts, availableTags } = useMemo(() => {
+    const map = new Map<string, ContactRecord>();
+    for (const c of [...clients, ...leads, ...subscribers]) {
+      map.set(c._id, c);
+    }
+    const list = Array.from(map.values());
+    const tagSet = new Set<string>();
+    for (const c of list) {
+      for (const t of c.tags || []) tagSet.add(t);
+    }
+    return { allContacts: list, availableTags: Array.from(tagSet).sort() };
+  }, [clients, leads, subscribers]);
 
   // Filtered Lists
   const query = search.trim().toLowerCase();
@@ -1185,6 +1216,14 @@ export default function AdminDashboard() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={() => setShowCsvImport(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Import CSV
+              </button>
+              <button
+                type="button"
                 onClick={exportClientsCsv}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
               >
@@ -1572,15 +1611,25 @@ export default function AdminDashboard() {
                 {filteredSubscribers.length === 1 ? "" : "s"}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={exportSubscribersCsv}
-              disabled={subscribers.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition disabled:opacity-50 w-fit"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Export CSV
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCsvImport(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Import CSV
+              </button>
+              <button
+                type="button"
+                onClick={exportSubscribersCsv}
+                disabled={subscribers.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export CSV
+              </button>
+            </div>
           </div>
 
           <div className="relative max-w-sm">
@@ -1762,6 +1811,24 @@ export default function AdminDashboard() {
         </div>
       )}
 
+      {/* TAB: PIPELINE */}
+      {activeSection === "pipeline" && (
+        <PipelineBoard contacts={allContacts} />
+      )}
+
+      {/* TAB: EMAIL CAMPAIGNS */}
+      {activeSection === "campaigns" && (
+        <CampaignsManager availableTags={availableTags} />
+      )}
+
+      {/* TAB: INTAKE & FEEDBACK FORMS */}
+      {activeSection === "forms" && <FormsManager />}
+
+      {/* TAB: ACTIVITY LOG */}
+      {activeSection === "activities" && (
+        <ActivityFeed contacts={allContacts} />
+      )}
+
       {/* TAB: SETTINGS */}
       {activeSection === "settings" && <SettingsManager />}
 
@@ -1770,6 +1837,13 @@ export default function AdminDashboard() {
         open={showAddContact}
         onClose={() => setShowAddContact(false)}
         onCreated={() => queryClient.invalidateQueries({ queryKey: ["admin"] })}
+      />
+
+      {/* Bulk CSV Import Modal */}
+      <CsvImportModal
+        open={showCsvImport}
+        onClose={() => setShowCsvImport(false)}
+        onImported={() => queryClient.invalidateQueries({ queryKey: ["admin"] })}
       />
 
       {/* In-App Email Composer Modal */}
