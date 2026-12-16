@@ -1,0 +1,629 @@
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { format } from "date-fns";
+import {
+  ArrowLeft,
+  Calendar,
+  Check,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Loader2,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Phone,
+  Plus,
+  UserCheck,
+  XCircle,
+} from "lucide-react";
+import { toast } from "sonner";
+import { adminApi, clearAdminToken, getAdminToken } from "@/lib/api";
+import {
+  EmailComposerModal,
+  type EmailTarget,
+} from "@/components/admin/EmailComposerModal";
+
+interface Inquiry {
+  service?: string;
+  message?: string;
+  createdAt?: string;
+}
+
+interface Booking {
+  service?: string;
+  sessionType?: string;
+  preferredDate?: string;
+  preferredTime?: string;
+  needs?: string;
+  paystackReference?: string;
+  paymentMethod?: "paystack" | "bank_transfer";
+  paymentStatus?: "pending" | "approved" | "rejected";
+  transferNote?: string;
+  amountPaid?: number;
+  createdAt?: string;
+}
+
+interface EmailLog {
+  subject: string;
+  message: string;
+  resendId?: string;
+  sentAt?: string;
+}
+
+interface ClinicalNote {
+  content: string;
+  author?: string;
+  createdAt?: string;
+}
+
+interface ContactRecord {
+  _id: string;
+  name?: string;
+  email: string;
+  phone?: string;
+  location?: string;
+  status: "lead" | "client";
+  isSubscriber: boolean;
+  inquiries: Inquiry[];
+  bookings: Booking[];
+  emailLogs?: EmailLog[];
+  clinicalNotes?: ClinicalNote[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+function buildWhatsappUrl(phone?: string): string | null {
+  if (!phone) return null;
+  const clean = phone.replace(/[^0-9]/g, "");
+  if (!clean) return null;
+  const intl = clean.startsWith("0") ? `234${clean.slice(1)}` : clean;
+  return `https://wa.me/${intl}`;
+}
+
+export default function AdminContactProfile() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const [authReady, setAuthReady] = useState(false);
+  const [newNoteText, setNewNoteText] = useState("");
+  const [emailTarget, setEmailTarget] = useState<EmailTarget | null>(null);
+
+  useEffect(() => {
+    const token = getAdminToken();
+    if (!token) {
+      navigate("/admin/login", { replace: true });
+      return;
+    }
+    adminApi
+      .get("/auth/verify")
+      .then(() => setAuthReady(true))
+      .catch(() => {
+        clearAdminToken();
+        navigate("/admin/login", { replace: true });
+      });
+  }, [navigate]);
+
+  const { data: clients = [], isLoading: loadingClients } = useQuery<
+    ContactRecord[]
+  >({
+    queryKey: ["admin", "clients"],
+    queryFn: async () => (await adminApi.get("/crm/clients")).data,
+    enabled: authReady,
+  });
+
+  const { data: leads = [], isLoading: loadingLeads } = useQuery<
+    ContactRecord[]
+  >({
+    queryKey: ["admin", "leads"],
+    queryFn: async () => (await adminApi.get("/crm/leads")).data,
+    enabled: authReady,
+  });
+
+  const { data: subscribers = [], isLoading: loadingSubs } = useQuery<
+    ContactRecord[]
+  >({
+    queryKey: ["admin", "subscribers"],
+    queryFn: async () => (await adminApi.get("/crm/subscribers")).data,
+    enabled: authReady,
+  });
+
+  const contact = useMemo(() => {
+    if (!id) return null;
+    return (
+      clients.find((c) => c._id === id) ||
+      leads.find((l) => l._id === id) ||
+      subscribers.find((s) => s._id === id) ||
+      null
+    );
+  }, [id, clients, leads, subscribers]);
+
+  const updateStatusMutation = useMutation({
+    mutationFn: async (status: "lead" | "client") =>
+      (await adminApi.patch(`/crm/contacts/${id}/status`, { status })).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
+      toast.success("Contact status updated");
+    },
+    onError: () => toast.error("Failed to update status"),
+  });
+
+  const updatePaymentStatusMutation = useMutation({
+    mutationFn: async ({
+      reference,
+      paymentStatus,
+    }: {
+      reference: string;
+      paymentStatus: "approved" | "pending" | "rejected";
+    }) =>
+      (
+        await adminApi.patch(`/crm/contacts/${id}/bookings/payment-status`, {
+          reference,
+          paymentStatus,
+        })
+      ).data,
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
+      toast.success(
+        vars.paymentStatus === "approved"
+          ? "Booking payment approved & confirmation sent!"
+          : `Booking payment marked as ${vars.paymentStatus}`,
+      );
+    },
+    onError: () => toast.error("Failed to update payment status"),
+  });
+
+  const addNoteMutation = useMutation({
+    mutationFn: async (content: string) =>
+      (await adminApi.post(`/crm/contacts/${id}/notes`, { content })).data,
+    onSuccess: () => {
+      setNewNoteText("");
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
+      toast.success("Clinical note saved");
+    },
+    onError: () => toast.error("Failed to save note"),
+  });
+
+  const isLoading = !authReady || loadingClients || loadingLeads || loadingSubs;
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center text-slate-500 text-sm gap-2">
+        <Loader2 className="h-4 w-4 animate-spin text-maroon" />
+        Loading contact profile...
+      </div>
+    );
+  }
+
+  if (!contact) {
+    return (
+      <div className="min-h-screen bg-[#FAFAFA] p-6 sm:p-10">
+        <div className="max-w-3xl mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
+          <p className="text-slate-600 text-sm mb-4">Contact not found.</p>
+          <button
+            type="button"
+            onClick={() => navigate("/admin")}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-maroon text-white px-4 py-2 text-xs font-medium hover:bg-maroon/90 transition"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Dashboard
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const totalPaid = (contact.bookings || [])
+    .filter((b) => !b.paymentStatus || b.paymentStatus === "approved")
+    .reduce((sum, b) => sum + (b.amountPaid || 0), 0);
+
+  const whatsappUrl = buildWhatsappUrl(contact.phone);
+  const latestBooking = contact.bookings?.[contact.bookings.length - 1];
+
+  return (
+    <div className="min-h-screen bg-[#FAFAFA] text-slate-900">
+      {/* Top Bar */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
+        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => navigate("/admin")}
+            className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 hover:text-slate-900 transition"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to CRM
+          </button>
+
+          <div className="flex items-center gap-2">
+            {whatsappUrl && (
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-medium transition"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                WhatsApp
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                setEmailTarget({
+                  email: contact.email,
+                  name: contact.name,
+                  service: latestBooking?.service,
+                  preferredDate: latestBooking?.preferredDate,
+                  preferredTime: latestBooking?.preferredTime,
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg bg-maroon hover:bg-maroon/90 text-white px-3 py-1.5 text-xs font-medium transition"
+            >
+              <Mail className="h-3.5 w-3.5" />
+              Send Email
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-[1240px] mx-auto p-4 sm:p-6 lg:p-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left Column: Contact Info */}
+          <div className="lg:col-span-1 space-y-6">
+            <div className="bg-white border border-slate-200 rounded-xl shadow-xs p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-bold text-slate-900 font-sans">
+                    {contact.name || "Unnamed Contact"}
+                  </h1>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Added{" "}
+                    {contact.createdAt
+                      ? format(new Date(contact.createdAt), "MMM d, yyyy")
+                      : "recently"}
+                  </p>
+                </div>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                    contact.status === "client"
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  {contact.status}
+                </span>
+              </div>
+
+              <div className="space-y-2.5 pt-2 border-t border-slate-100 text-xs text-slate-600">
+                <div className="flex items-center gap-2.5">
+                  <Mail className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span className="truncate font-mono">{contact.email}</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <Phone className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span>{contact.phone || "—"}</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span>{contact.location || "—"}</span>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 grid grid-cols-2 gap-3">
+                <div className="rounded-lg bg-slate-50 border border-slate-100 p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                    Verified Paid
+                  </div>
+                  <div className="text-base font-bold font-mono text-emerald-700 mt-0.5">
+                    ₦{totalPaid.toLocaleString()}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-slate-50 border border-slate-100 p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                    Bookings
+                  </div>
+                  <div className="text-base font-bold font-mono text-slate-900 mt-0.5">
+                    {contact.bookings?.length || 0}
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                <span className="text-xs text-slate-500">
+                  Newsletter:{" "}
+                  <strong className="text-slate-700">
+                    {contact.isSubscriber ? "Subscribed" : "No"}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  disabled={updateStatusMutation.isPending}
+                  onClick={() =>
+                    updateStatusMutation.mutate(
+                      contact.status === "lead" ? "client" : "lead",
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+                >
+                  <UserCheck className="h-3.5 w-3.5" />
+                  {contact.status === "lead"
+                    ? "Convert to Client"
+                    : "Move to Lead"}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Bookings, Inquiries, Clinical Notes, Emails */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Bookings */}
+            <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-slate-900 font-sans flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-slate-600" />
+                  Bookings &amp; Payments ({contact.bookings?.length || 0})
+                </h2>
+              </div>
+              <div className="p-5">
+                {!contact.bookings?.length ? (
+                  <p className="text-xs text-slate-500">
+                    No bookings linked to this contact yet.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {[...contact.bookings].reverse().map((b, idx) => (
+                      <div
+                        key={b.paystackReference || idx}
+                        className="rounded-lg border border-slate-200 p-4 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold text-slate-900">
+                              {b.service || "Counseling Session"}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {b.sessionType || "Online"} · Preferred:{" "}
+                              {b.preferredDate
+                                ? `${b.preferredDate} ${b.preferredTime || ""}`
+                                : "Not specified"}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-sm font-bold font-mono text-emerald-700">
+                              ₦{(b.amountPaid || 0).toLocaleString()}
+                            </p>
+                            <div className="mt-1">
+                              {b.paymentStatus === "pending" ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                  <Clock className="w-3 h-3" /> Pending
+                                </span>
+                              ) : b.paymentStatus === "rejected" ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                                  <XCircle className="w-3 h-3" /> Rejected
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  <CheckCircle2 className="w-3 h-3" /> Approved
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {b.needs && (
+                          <p className="text-xs text-slate-700 bg-slate-50 border border-slate-100 rounded-md p-2.5">
+                            {b.needs}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <span className="text-[11px] font-mono text-slate-400">
+                            Ref: {b.paystackReference || "—"}
+                            {b.paymentMethod === "bank_transfer"
+                              ? " · Bank Transfer"
+                              : ""}
+                            {b.transferNote ? ` · ${b.transferNote}` : ""}
+                          </span>
+
+                          {b.paymentStatus === "pending" &&
+                            b.paystackReference && (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={
+                                    updatePaymentStatusMutation.isPending
+                                  }
+                                  onClick={() =>
+                                    updatePaymentStatusMutation.mutate({
+                                      reference: b.paystackReference!,
+                                      paymentStatus: "approved",
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 text-[11px] font-medium transition"
+                                >
+                                  <Check className="w-3 h-3" /> Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={
+                                    updatePaymentStatusMutation.isPending
+                                  }
+                                  onClick={() =>
+                                    updatePaymentStatusMutation.mutate({
+                                      reference: b.paystackReference!,
+                                      paymentStatus: "rejected",
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1 text-[11px] font-medium transition"
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                            )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Confidential Clinical Notes */}
+            <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/50">
+                <h2 className="text-sm font-semibold text-slate-900 font-sans flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-slate-600" />
+                  Confidential Clinical Notes (
+                  {contact.clinicalNotes?.length || 0})
+                </h2>
+              </div>
+              <div className="p-5 space-y-4">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!newNoteText.trim()) return;
+                    addNoteMutation.mutate(newNoteText.trim());
+                  }}
+                  className="space-y-2.5"
+                >
+                  <textarea
+                    rows={3}
+                    value={newNoteText}
+                    onChange={(e) => setNewNoteText(e.target.value)}
+                    placeholder="Add a private session summary, care plan note, or follow-up reminder..."
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-maroon focus:outline-none focus:ring-2 focus:ring-maroon/15"
+                  />
+                  <button
+                    type="submit"
+                    disabled={addNoteMutation.isPending || !newNoteText.trim()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-maroon hover:bg-maroon/90 text-white px-3.5 py-2 text-xs font-medium transition disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {addNoteMutation.isPending
+                      ? "Saving..."
+                      : "Add Clinical Note"}
+                  </button>
+                </form>
+
+                {!contact.clinicalNotes?.length ? (
+                  <p className="text-xs text-slate-500">
+                    No clinical notes recorded yet.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {[...contact.clinicalNotes].reverse().map((note, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5"
+                      >
+                        <div className="flex items-center justify-between text-[11px] text-slate-500">
+                          <span className="font-semibold text-maroon">
+                            {note.author || "Counselor"}
+                          </span>
+                          <span className="font-mono">
+                            {note.createdAt
+                              ? format(
+                                  new Date(note.createdAt),
+                                  "MMM d, yyyy h:mm a",
+                                )
+                              : ""}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-800 mt-1.5 whitespace-pre-wrap">
+                          {note.content}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Inquiries */}
+            {contact.inquiries?.length > 0 && (
+              <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/50">
+                  <h2 className="text-sm font-semibold text-slate-900 font-sans">
+                    Inquiries ({contact.inquiries.length})
+                  </h2>
+                </div>
+                <div className="p-5 space-y-3">
+                  {[...contact.inquiries].reverse().map((inq, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5"
+                    >
+                      <div className="flex items-center justify-between text-xs mb-1.5">
+                        <span className="font-semibold text-slate-900">
+                          {inq.service || "General Inquiry"}
+                        </span>
+                        <span className="text-[11px] font-mono text-slate-400">
+                          {inq.createdAt
+                            ? format(new Date(inq.createdAt), "MMM d, yyyy")
+                            : ""}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 whitespace-pre-wrap">
+                        {inq.message || "No message provided."}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Sent Emails */}
+            <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/50">
+                <h2 className="text-sm font-semibold text-slate-900 font-sans">
+                  Sent Emails ({contact.emailLogs?.length || 0})
+                </h2>
+              </div>
+              <div className="p-5">
+                {!contact.emailLogs?.length ? (
+                  <p className="text-xs text-slate-500">
+                    No direct emails sent from the dashboard yet.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {[...contact.emailLogs].reverse().map((log, idx) => (
+                      <div
+                        key={log.resendId || idx}
+                        className="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-xs text-slate-900">
+                            {log.subject}
+                          </span>
+                          <span className="text-[11px] font-mono text-slate-400">
+                            {log.sentAt
+                              ? format(
+                                  new Date(log.sentAt),
+                                  "MMM d, yyyy h:mm a",
+                                )
+                              : ""}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 mt-1.5 whitespace-pre-wrap">
+                          {log.message}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <EmailComposerModal
+        target={emailTarget}
+        onClose={() => setEmailTarget(null)}
+        onSent={() => queryClient.invalidateQueries({ queryKey: ["admin"] })}
+      />
+    </div>
+  );
+}

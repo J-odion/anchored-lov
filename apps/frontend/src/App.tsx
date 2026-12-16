@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
-import { Routes, Route, useLocation } from "react-router-dom";
+import { Navigate, Routes, Route, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import Layout, { NotFoundComponent } from "./Layout";
 import Home from "./routes/index";
@@ -10,7 +10,11 @@ import Contact from "./routes/contact";
 import Book from "./routes/book";
 
 const Projects = lazy(() => import("./routes/projects"));
+const AdminLogin = lazy(() => import("./routes/admin-login"));
 const AdminDashboard = lazy(() => import("./routes/admin"));
+const AdminContactProfile = lazy(
+  () => import("./routes/admin-contact-profile"),
+);
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -34,6 +38,31 @@ export default function App() {
     <>
       <ScrollToTop />
       <Routes>
+        <Route
+          path="/admin/login"
+          element={
+            <Suspense fallback={<RouteFallback />}>
+              <AdminLogin />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <Suspense fallback={<RouteFallback />}>
+              <AdminDashboard />
+            </Suspense>
+          }
+        />
+        <Route path="/admin/crm" element={<Navigate to="/admin" replace />} />
+        <Route
+          path="/admin/contacts/:id"
+          element={
+            <Suspense fallback={<RouteFallback />}>
+              <AdminContactProfile />
+            </Suspense>
+          }
+        />
         <Route path="/" element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="about" element={<About />} />
@@ -46,14 +75,6 @@ export default function App() {
             element={
               <Suspense fallback={<RouteFallback />}>
                 <Projects />
-              </Suspense>
-            }
-          />
-          <Route
-            path="admin"
-            element={
-              <Suspense fallback={<RouteFallback />}>
-                <AdminDashboard />
               </Suspense>
             }
           />
