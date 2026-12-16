@@ -70,21 +70,24 @@ export function PipelineBoard({ contacts }: { contacts: PipelineContact[] }) {
     }: {
       id: string;
       pipelineStage: PipelineStage;
-    }) =>
-      (
-        await adminApi.patch(`/crm/contacts/${id}`, {
-          pipelineStage,
-          status:
-            pipelineStage === "active_client" || pipelineStage === "completed"
-              ? "client"
-              : undefined,
-        })
-      ).data,
+    }) => {
+      const payload: Record<string, string> = { pipelineStage };
+      if (pipelineStage === "active_client" || pipelineStage === "completed") {
+        payload.status = "client";
+      }
+      return (await adminApi.patch(`/crm/contacts/${id}`, payload)).data;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin"] });
       toast.success("Pipeline stage updated");
     },
-    onError: () => toast.error("Failed to update stage"),
+    onError: (err: any) => {
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        "Failed to update stage";
+      toast.error(Array.isArray(msg) ? msg.join(", ") : msg);
+    },
   });
 
   return (

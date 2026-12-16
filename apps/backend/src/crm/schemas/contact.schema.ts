@@ -69,10 +69,10 @@ export class Booking {
 
   @Prop({
     type: String,
-    enum: ['pending', 'approved', 'rejected'],
+    enum: ['pending', 'approved', 'rejected', 'no_payment'],
     default: 'approved',
   })
-  paymentStatus: 'pending' | 'approved' | 'rejected';
+  paymentStatus: 'pending' | 'approved' | 'rejected' | 'no_payment';
 
   @Prop({
     type: String,

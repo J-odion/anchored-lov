@@ -29,6 +29,7 @@ import {
   EmailComposerModal,
   type EmailTarget,
 } from "@/components/admin/EmailComposerModal";
+import { ContactProfileSkeleton } from "@/components/admin/AdminSkeleton";
 import type { PipelineStage } from "@/components/admin/PipelineBoard";
 
 interface Inquiry {
@@ -45,7 +46,7 @@ interface Booking {
   needs?: string;
   paystackReference?: string;
   paymentMethod?: "paystack" | "bank_transfer";
-  paymentStatus?: "pending" | "approved" | "rejected";
+  paymentStatus?: "pending" | "approved" | "rejected" | "no_payment";
   sessionStatus?:
     | "scheduled"
     | "completed"
@@ -280,12 +281,7 @@ export default function AdminContactProfile() {
   };
 
   if (!authReady || isLoading) {
-    return (
-      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center text-slate-500 text-sm gap-2">
-        <Loader2 className="h-4 w-4 animate-spin text-maroon" />
-        Loading contact profile...
-      </div>
-    );
+    return <ContactProfileSkeleton />;
   }
 
   if (!contact) {
@@ -580,6 +576,10 @@ export default function AdminContactProfile() {
                                 {b.paymentStatus === "pending" ? (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
                                     <Clock className="w-3 h-3" /> Pending
+                                  </span>
+                                ) : b.paymentStatus === "no_payment" ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-300">
+                                    <Clock className="w-3 h-3" /> No payment
                                   </span>
                                 ) : b.paymentStatus === "rejected" ? (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">

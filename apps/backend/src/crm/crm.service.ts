@@ -27,6 +27,7 @@ import { CreateSubscriberDto } from './dto/create-subscriber.dto.js';
 import { SendEmailDto } from './dto/send-email.dto.js';
 import {
   AddActivityDto,
+  CreateBookingIntentDto,
   ImportContactsDto,
   SendCampaignDto,
   SubmitFormDto,
@@ -304,6 +305,19 @@ export class CrmService implements OnModuleInit {
       amountPaid: verifiedAmountNgn,
     };
 
+    // Remove any matching 'no_payment' intent for this service so we don't keep duplicates
+    await this.contactModel.updateOne(
+      { email: normalizedEmail },
+      {
+        $pull: {
+          bookings: {
+            service: createClientDto.service,
+            paymentStatus: 'no_payment',
+          },
+        },
+      },
+    );
+
     const contact = await this.contactModel.findOneAndUpdate(
       { email: normalizedEmail },
       {
@@ -331,17 +345,80 @@ export class CrmService implements OnModuleInit {
       { new: true, upsert: true },
     );
 
-    await this.emailService.sendBookingEmails(
-      {
-        name: contact.name,
-        email: contact.email,
-        phone: contact.phone,
-        location: contact.location,
-      },
-      booking,
-    );
+    void this.emailService
+      .sendBookingEmails(
+        {
+          name: contact.name,
+          email: contact.email,
+          phone: contact.phone,
+          location: contact.location,
+        },
+        booking,
+      )
+      .catch((err) => this.logger.error('Background booking email failed', err));
 
     return contact;
+  }
+
+  async recordBookingIntent(dto: CreateBookingIntentDto): Promise<Contact> {
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const exchangeRate = await this.settingsService.getUsdToNgnRate();
+    const expectedAmountKobo = getExpectedAmountKobo(dto.service, exchangeRate);
+    const amountNgn =
+      expectedAmountKobo !== null ? expectedAmountKobo / 100 : 0;
+
+    // Avoid duplicate no_payment intent for the same service on the same contact
+    await this.contactModel.updateOne(
+      { email: normalizedEmail },
+      {
+        $pull: {
+          bookings: {
+            service: dto.service,
+            paymentStatus: 'no_payment',
+          },
+        },
+      },
+    );
+
+    const intentBooking = {
+      service: dto.service,
+      sessionType: dto.sessionType || 'Online (Zoom/Google Meet)',
+      preferredDate: dto.preferredDate,
+      preferredTime: dto.preferredTime,
+      needs: dto.needs,
+      paystackReference: `INTENT-${Date.now().toString(36).toUpperCase()}`,
+      paymentMethod: 'bank_transfer' as const,
+      paymentStatus: 'no_payment' as const,
+      sessionStatus: 'scheduled' as const,
+      amountPaid: amountNgn,
+      createdAt: new Date(),
+    };
+
+    return this.contactModel.findOneAndUpdate(
+      { email: normalizedEmail },
+      {
+        $set: {
+          name: dto.name.trim(),
+          ...(dto.phone ? { phone: dto.phone.trim() } : {}),
+          ...(dto.location ? { location: dto.location.trim() } : {}),
+        },
+        $setOnInsert: {
+          status: 'lead',
+          pipelineStage: 'new_inquiry',
+        },
+        $push: {
+          bookings: intentBooking,
+          activities: {
+            type: 'booking',
+            subject: `Started booking (No payment yet): ${dto.service}`,
+            description: `Expected ₦${amountNgn.toLocaleString()} · Follow up if checkout is not completed`,
+            author: 'Website',
+            createdAt: new Date(),
+          },
+        },
+      },
+      { new: true, upsert: true },
+    );
   }
 
   async getLeads(): Promise<Contact[]> {
@@ -398,8 +475,16 @@ export class CrmService implements OnModuleInit {
     if (dto.status !== undefined) updateFields.status = dto.status;
     if (dto.isSubscriber !== undefined)
       updateFields.isSubscriber = dto.isSubscriber;
-    if (dto.pipelineStage !== undefined)
+    if (dto.pipelineStage !== undefined) {
       updateFields.pipelineStage = dto.pipelineStage;
+      if (
+        dto.status === undefined &&
+        (dto.pipelineStage === 'active_client' ||
+          dto.pipelineStage === 'completed')
+      ) {
+        updateFields.status = 'client';
+      }
+    }
     if (dto.tags !== undefined) {
       updateFields.tags = Array.from(
         new Set(dto.tags.map((t) => t.trim().toLowerCase()).filter(Boolean)),
@@ -592,10 +677,15 @@ export class CrmService implements OnModuleInit {
     await contact.save();
 
     if (paymentStatus === 'approved' && !wasApproved) {
-      await this.emailService.sendPaymentApprovedEmail(
-        { name: contact.name, email: contact.email },
-        booking,
-      );
+      // Fire-and-forget so approval responds immediately without blocking on SMTP
+      void this.emailService
+        .sendPaymentApprovedEmail(
+          { name: contact.name, email: contact.email },
+          booking,
+        )
+        .catch((err) =>
+          this.logger.error('Background payment approval email failed', err),
+        );
     }
 
     return contact;
@@ -1105,13 +1195,46 @@ export class CrmService implements OnModuleInit {
 
   async subscribe(createSubscriberDto: CreateSubscriberDto): Promise<Contact> {
     const normalizedEmail = createSubscriberDto.email.trim().toLowerCase();
+    const setFields: Record<string, any> = { isSubscriber: true };
+    if (createSubscriberDto.name?.trim()) {
+      setFields.name = createSubscriberDto.name.trim();
+    }
+    if (createSubscriberDto.phone?.trim()) {
+      setFields.phone = createSubscriberDto.phone.trim();
+    }
+
     const contact = await this.contactModel.findOneAndUpdate(
       { email: normalizedEmail },
-      { $set: { isSubscriber: true } },
+      {
+        $set: setFields,
+        $setOnInsert: {
+          status: 'lead',
+          pipelineStage: 'new_inquiry',
+        },
+        $addToSet: {
+          tags: createSubscriberDto.source === 'popup' ? 'popup-lead' : 'newsletter',
+        },
+        $push: {
+          activities: {
+            type: 'note',
+            subject:
+              createSubscriberDto.source === 'popup'
+                ? 'Subscribed via Lead Pop-up'
+                : 'Subscribed to Newsletter',
+            description: createSubscriberDto.phone
+              ? `Phone: ${createSubscriberDto.phone}`
+              : 'Joined mailing list',
+            author: 'Website',
+            createdAt: new Date(),
+          },
+        },
+      },
       { new: true, upsert: true },
     );
 
-    await this.emailService.sendNewsletterEmails(contact.email);
+    void this.emailService
+      .sendNewsletterEmails(contact.email)
+      .catch((err) => this.logger.error('Background newsletter email failed', err));
 
     return contact;
   }

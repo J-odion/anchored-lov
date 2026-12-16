@@ -192,12 +192,40 @@ export default function Services() {
                     Available Packages
                   </div>
                   <ul className="space-y-2 text-sm">
-                    {s.packages.map((p) => (
-                      <li key={p} className="text-foreground/85 flex items-center gap-2">
-                        <span className="h-1.5 w-1.5 rounded-full bg-maroon shrink-0" />
-                        {p}
-                      </li>
-                    ))}
+                    {s.packages.map((p) => {
+                      const matchedPkgKey =
+                        s.title === "Individual Counseling" && p.startsWith("6-session")
+                          ? "Individual Counseling (6-session package)"
+                          : s.title === "Individual Counseling" && p.startsWith("12-session")
+                            ? "Individual Counseling (12-session healing journey)"
+                            : s.title === "Premarital Counseling" && p.startsWith("4-session")
+                              ? "Premarital Counseling (4-session package)"
+                              : s.title === "Premarital Counseling" && p.startsWith("8-session")
+                                ? "Premarital Counseling (8-session package)"
+                                : s.title === "Marriage & Couples Counseling" && p.startsWith("6-session")
+                                  ? "Marriage & Couples (6-session package)"
+                                  : s.title === "Marriage & Couples Counseling" && p.startsWith("12-session")
+                                    ? "Marriage & Couples (12-session Relationship Renewal)"
+                                    : s.title === "Family Life Counseling" && p.startsWith("6-session")
+                                      ? "Family Life (6-session package)"
+                                      : s.title === "Family Life Counseling" && p.startsWith("12-session")
+                                        ? "Family Life (12-session Family Harmony)"
+                                        : s.title;
+                      return (
+                        <li key={p} className="text-foreground/85 flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-2">
+                            <span className="h-1.5 w-1.5 rounded-full bg-maroon shrink-0" />
+                            {p}
+                          </span>
+                          <Link
+                            to={`/book?service=${encodeURIComponent(matchedPkgKey)}`}
+                            className="text-xs font-medium text-maroon hover:underline shrink-0"
+                          >
+                            Select →
+                          </Link>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               </div>

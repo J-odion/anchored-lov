@@ -231,6 +231,51 @@ export class UpsertFormDto {
   fields: FormFieldDto[];
 }
 
+export class CreateBookingIntentDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
+  name: string;
+
+  @IsEmail()
+  email: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  phone?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  location?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  service: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  sessionType?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  preferredDate?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  preferredTime?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  needs?: string;
+}
+
 export class SubmitFormDto {
   @IsOptional()
   @IsString()

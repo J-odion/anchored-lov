@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { usePaystackPayment } from "react-paystack";
-import { Check, Loader2 } from "lucide-react";
+import { Check, Clock, Loader2, Sparkles } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -13,6 +13,7 @@ import {
   FALLBACK_BANK_DETAILS,
   type BankDetails,
 } from "@/components/site/BankTransferModal";
+import { findServiceByBookingKey } from "@/lib/services-catalog";
 
 
 const DEFAULT_EXCHANGE_RATE = 1500;
@@ -80,7 +81,7 @@ export default function Book() {
     import.meta.env.VITE_PAYSTACK_PUBLIC_KEY ||
     "";
 
-  const { register, handleSubmit, watch, formState: { errors, isSubmitting } } = useForm<BookFormValues>({
+  const { register, handleSubmit, watch, setValue, formState: { errors, isSubmitting } } = useForm<BookFormValues>({
     resolver: zodResolver(bookSchema),
     defaultValues: {
       service: matchedInitialService,
@@ -88,7 +89,14 @@ export default function Book() {
     }
   });
 
+  useEffect(() => {
+    if (matchedInitialService) {
+      setValue("service", matchedInitialService, { shouldValidate: true });
+    }
+  }, [matchedInitialService, setValue]);
+
   const selectedServiceName = watch("service");
+  const selectedCatalogMatch = findServiceByBookingKey(selectedServiceName);
   const selectedEmail = watch("email");
   const selectedName = watch("name");
   const selectedPhone = watch("phone");
@@ -131,6 +139,18 @@ export default function Book() {
   const initializePayment = usePaystackPayment(config);
 
   const onSubmit = async (data: BookFormValues) => {
+    // Capture booking intent immediately (status: "no_payment") so we can follow up if they drop off
+    const { date, time, ...rest } = data;
+    void api
+      .post("/crm/bookings/intent", {
+        ...rest,
+        preferredDate: date || undefined,
+        preferredTime: time || undefined,
+      })
+      .catch(() => {
+        // non-blocking lead capture
+      });
+
     if (paymentMode === "bank_transfer") {
       setPendingBookingData(data);
       return;

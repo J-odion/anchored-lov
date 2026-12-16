@@ -20,6 +20,7 @@ import { UpdateBookingPaymentStatusDto } from './dto/update-booking-payment-stat
 import { AddClinicalNoteDto } from './dto/add-clinical-note.dto.js';
 import {
   AddActivityDto,
+  CreateBookingIntentDto,
   ImportContactsDto,
   SendCampaignDto,
   SubmitFormDto,
@@ -43,6 +44,11 @@ export class CrmController {
   @Post('clients')
   async createClient(@Body() createClientDto: CreateClientDto) {
     return this.crmService.createClient(createClientDto);
+  }
+
+  @Post('bookings/intent')
+  async recordBookingIntent(@Body() dto: CreateBookingIntentDto) {
+    return this.crmService.recordBookingIntent(dto);
   }
 
   @Post('subscribe')

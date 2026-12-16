@@ -1,6 +1,7 @@
 import { Outlet, Link } from "react-router-dom";
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
+import { SubscriptionPopup } from "@/components/site/SubscriptionPopup";
 
 export function NotFoundComponent() {
   return (
@@ -45,6 +46,7 @@ export default function Layout() {
       <Header />
       <main className="flex-1"><Outlet /></main>
       <Footer />
+      <SubscriptionPopup />
     </div>
   );
 }

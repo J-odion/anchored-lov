@@ -36,6 +36,10 @@ import {
   AdminShell,
   type AdminSection,
 } from "@/components/admin/AdminShell";
+import {
+  DashboardSkeleton,
+  TableSkeleton,
+} from "@/components/admin/AdminSkeleton";
 import { ActivityFeed } from "@/components/admin/ActivityFeed";
 import { AddContactModal } from "@/components/admin/AddContactModal";
 import {
@@ -83,7 +87,7 @@ interface Booking {
   needs?: string;
   paystackReference?: string;
   paymentMethod?: "paystack" | "bank_transfer";
-  paymentStatus?: "pending" | "approved" | "rejected";
+  paymentStatus?: "pending" | "approved" | "rejected" | "no_payment";
   sessionStatus?: SessionStatus;
   meetingLink?: string;
   transferNote?: string;
@@ -143,7 +147,7 @@ export default function AdminDashboard() {
   const [activeSection, setActiveSection] = useState<AdminSection>("dashboard");
   const [search, setSearch] = useState("");
   const [txFilter, setTxFilter] = useState<
-    "all" | "approved" | "pending" | "rejected"
+    "all" | "approved" | "pending" | "no_payment" | "rejected"
   >("all");
   const [emailTarget, setEmailTarget] = useState<EmailTarget | null>(null);
   const [showAddContact, setShowAddContact] = useState(false);
@@ -266,15 +270,45 @@ export default function AdminDashboard() {
           { reference, paymentStatus },
         )
       ).data,
+    onMutate: async (vars) => {
+      await queryClient.cancelQueries({ queryKey: ["admin", "clients"] });
+      const prevClients = queryClient.getQueryData<ContactRecord[]>([
+        "admin",
+        "clients",
+      ]);
+      if (prevClients) {
+        queryClient.setQueryData<ContactRecord[]>(
+          ["admin", "clients"],
+          prevClients.map((c) =>
+            c._id !== vars.contactId
+              ? c
+              : {
+                  ...c,
+                  bookings: (c.bookings || []).map((b) =>
+                    b.paystackReference === vars.reference
+                      ? { ...b, paymentStatus: vars.paymentStatus }
+                      : b,
+                  ),
+                },
+          ),
+        );
+      }
+      return { prevClients };
+    },
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ["admin"] });
       toast.success(
         vars.paymentStatus === "approved"
-          ? "Booking payment approved & confirmation sent!"
+          ? "Booking payment approved!"
           : `Booking payment marked as ${vars.paymentStatus}`,
       );
     },
-    onError: () => toast.error("Failed to update payment status"),
+    onError: (_, __, context) => {
+      if (context?.prevClients) {
+        queryClient.setQueryData(["admin", "clients"], context.prevClients);
+      }
+      toast.error("Failed to update payment status");
+    },
   });
 
   const updateDonationStatusMutation = useMutation({
@@ -397,7 +431,7 @@ export default function AdminDashboard() {
     }
   };
 
-  // Recent Bookings flattened for Dashboard Table (like Eyelight's Recent Registrations)
+  // Recent Bookings flattened for Dashboard Table (includes clients + leads with no_payment intents)
   const recentBookings = useMemo(() => {
     const rows: {
       id: string;
@@ -410,12 +444,15 @@ export default function AdminDashboard() {
       preferredDate?: string;
       preferredTime?: string;
       amount: number;
-      status: "approved" | "pending" | "rejected";
+      status: "approved" | "pending" | "rejected" | "no_payment";
       reference?: string;
       createdAt?: string;
     }[] = [];
 
-    for (const c of clients) {
+    const seenContacts = new Set<string>();
+    for (const c of [...clients, ...leads]) {
+      if (seenContacts.has(c._id)) continue;
+      seenContacts.add(c._id);
       for (const b of c.bookings || []) {
         rows.push({
           id: `${c._id}-${b.paystackReference || b.createdAt || Math.random()}`,
@@ -440,14 +477,14 @@ export default function AdminDashboard() {
         new Date(b.createdAt || 0).getTime() -
         new Date(a.createdAt || 0).getTime(),
     );
-  }, [clients]);
+  }, [clients, leads]);
 
   // Scheduled Sessions
   const scheduledSessions: ScheduledSession[] = useMemo(() => {
     const list: ScheduledSession[] = [];
     for (const c of clients) {
       for (const b of c.bookings || []) {
-        if (b.preferredDate) {
+        if (b.preferredDate && b.paymentStatus !== "no_payment") {
           list.push({
             contactId: c._id,
             clientName: c.name || c.email,
@@ -468,7 +505,7 @@ export default function AdminDashboard() {
     return list.sort((a, b) => a.preferredDate.localeCompare(b.preferredDate));
   }, [clients]);
 
-  // Unified Payment Transactions (inflows only for Dashboard stream) & Full Financial Ledger
+  // Unified Payment Transactions (inflows + no_payment intents) & Full Financial Ledger
   const { ledgerEntries, paymentTransactions, txCounts } = useMemo(() => {
     const rows: LedgerEntry[] = [];
     const txList: {
@@ -478,28 +515,33 @@ export default function AdminDashboard() {
       email: string;
       purpose: string;
       amount: number;
-      status: "approved" | "pending" | "rejected";
+      status: "approved" | "pending" | "rejected" | "no_payment";
       reference: string;
       contactId?: string;
     }[] = [];
 
-    for (const c of clients) {
+    const seenTxContacts = new Set<string>();
+    for (const c of [...clients, ...leads]) {
+      if (seenTxContacts.has(c._id)) continue;
+      seenTxContacts.add(c._id);
       for (const b of c.bookings || []) {
         const status = b.paymentStatus || "approved";
-        rows.push({
-          id: `b-${c._id}-${b.paystackReference || Math.random()}`,
-          date: b.createdAt
-            ? format(new Date(b.createdAt), "MMM d, yyyy")
-            : "—",
-          type: "booking",
-          direction: "inflow",
-          party: c.name || c.email,
-          description: b.service || "Counseling Session",
-          method: b.paymentMethod || "paystack",
-          reference: b.paystackReference || "—",
-          status,
-          amount: b.amountPaid || 0,
-        });
+        if (status !== "no_payment") {
+          rows.push({
+            id: `b-${c._id}-${b.paystackReference || Math.random()}`,
+            date: b.createdAt
+              ? format(new Date(b.createdAt), "MMM d, yyyy")
+              : "—",
+            type: "booking",
+            direction: "inflow",
+            party: c.name || c.email,
+            description: b.service || "Counseling Session",
+            method: b.paymentMethod || "paystack",
+            reference: b.paystackReference || "—",
+            status,
+            amount: b.amountPaid || 0,
+          });
+        }
 
         txList.push({
           id: `tx-b-${c._id}-${b.paystackReference || Math.random()}`,
@@ -570,11 +612,12 @@ export default function AdminDashboard() {
     const counts = {
       approved: txList.filter((t) => t.status === "approved").length,
       pending: txList.filter((t) => t.status === "pending").length,
+      no_payment: txList.filter((t) => t.status === "no_payment").length,
       rejected: txList.filter((t) => t.status === "rejected").length,
     };
 
     return { ledgerEntries: rows, paymentTransactions: txList, txCounts: counts };
-  }, [clients, projects]);
+  }, [clients, leads, projects]);
 
   const filteredTransactions = useMemo(() => {
     if (txFilter === "all") return paymentTransactions;
@@ -742,7 +785,9 @@ export default function AdminDashboard() {
     );
   };
 
-  const renderStatusBadge = (status: "approved" | "pending" | "rejected") => {
+  const renderStatusBadge = (
+    status: "approved" | "pending" | "rejected" | "no_payment",
+  ) => {
     switch (status) {
       case "approved":
         return (
@@ -756,6 +801,12 @@ export default function AdminDashboard() {
             <Clock className="w-3 h-3 text-amber-600" /> Pending
           </span>
         );
+      case "no_payment":
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-300">
+            <Clock className="w-3 h-3 text-slate-500" /> No payment
+          </span>
+        );
       case "rejected":
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
@@ -765,15 +816,8 @@ export default function AdminDashboard() {
     }
   };
 
-  if (authStatus === "checking") {
-    return (
-      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center">
-        <div className="flex items-center gap-2.5 text-slate-500 text-sm">
-          <Loader2 className="h-5 w-5 animate-spin text-maroon" />
-          <span>Loading Dashboard...</span>
-        </div>
-      </div>
-    );
+  if (authStatus === "checking" || (clientsLoading && clients.length === 0)) {
+    return <DashboardSkeleton />;
   }
 
   return (
@@ -1082,6 +1126,11 @@ export default function AdminDashboard() {
                       activeCls: "text-amber-700",
                     },
                     {
+                      id: "no_payment",
+                      label: `No payment (${txCounts.no_payment})`,
+                      activeCls: "text-slate-800",
+                    },
+                    {
                       id: "rejected",
                       label: `Rejected (${txCounts.rejected})`,
                       activeCls: "text-rose-700",
@@ -1254,9 +1303,7 @@ export default function AdminDashboard() {
 
           <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
             {clientsLoading ? (
-              <p className="p-10 text-slate-400 text-xs text-center">
-                Loading clients...
-              </p>
+              <TableSkeleton rows={5} />
             ) : filteredClients.length === 0 ? (
               <p className="p-10 text-slate-400 text-xs text-center">
                 No matching clients found.
@@ -1434,9 +1481,7 @@ export default function AdminDashboard() {
 
           <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
             {leadsLoading ? (
-              <p className="p-10 text-slate-400 text-xs text-center">
-                Loading leads...
-              </p>
+              <TableSkeleton rows={5} />
             ) : filteredLeads.length === 0 ? (
               <p className="p-10 text-slate-400 text-xs text-center">
                 No matching leads found.
@@ -1645,9 +1690,7 @@ export default function AdminDashboard() {
 
           <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
             {subscribersLoading ? (
-              <p className="p-10 text-slate-400 text-xs text-center">
-                Loading subscribers...
-              </p>
+              <TableSkeleton rows={5} />
             ) : filteredSubscribers.length === 0 ? (
               <p className="p-10 text-slate-400 text-xs text-center">
                 No newsletter subscribers yet.
