@@ -1,0 +1,213 @@
+import { useState } from "react";
+import { usePaystackPayment } from "react-paystack";
+import { Check, Loader2 } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import * as z from "zod";
+import { api } from "@/lib/api";
+import { toast } from "sonner";
+
+
+const EXCHANGE_RATE = 1500; // Assuming 1500 NGN per USD
+
+const servicePrices: Record<string, { display: string, amount: number }> = {
+  "Individual Counseling": { display: "$50", amount: 50 },
+  "Individual Counseling (6-session package)": { display: "$270", amount: 270 },
+  "Individual Counseling (12-session healing journey)": { display: "$500", amount: 500 },
+  "Premarital Counseling": { display: "$30", amount: 30 },
+  "Premarital Counseling (4-session package)": { display: "$100", amount: 100 },
+  "Premarital Counseling (8-session package)": { display: "$200", amount: 200 },
+  "Marriage & Couples Counseling": { display: "$100", amount: 100 },
+  "Marriage & Couples (6-session package)": { display: "$550", amount: 550 },
+  "Marriage & Couples (12-session Relationship Renewal)": { display: "$1000", amount: 1000 },
+  "Family Life Counseling": { display: "$150", amount: 150 },
+  "Family Life (6-session package)": { display: "$800", amount: 800 },
+  "Family Life (12-session Family Harmony)": { display: "$1500", amount: 1500 },
+  "Faith & Life Coaching": { display: "$50 (Custom Base)", amount: 50 },
+  "Online Counseling": { display: "$30 (Flexible Base)", amount: 30 },
+};
+
+const bookSchema = z.object({
+  name: z.string().min(2, "Name is required"),
+  email: z.string().email("Valid email is required"),
+  phone: z.string().min(5, "Phone is required"),
+  location: z.string().min(2, "Location is required"),
+  service: z.string().min(1, "Service is required").refine(val => val !== "Select a service", "Please select a valid service"),
+  sessionType: z.string().min(1, "Session type is required"),
+  date: z.string().optional(),
+  time: z.string().optional(),
+  needs: z.string().optional(),
+});
+type BookFormValues = z.infer<typeof bookSchema>;
+
+export default function Book() {
+  const [sent, setSent] = useState(false);
+
+  const { register, handleSubmit, watch, formState: { errors, isSubmitting } } = useForm<BookFormValues>({
+    resolver: zodResolver(bookSchema),
+    defaultValues: {
+      sessionType: "Online (Zoom/Google Meet)"
+    }
+  });
+
+  const selectedServiceName = watch("service");
+  const selectedEmail = watch("email");
+  const selectedName = watch("name");
+
+  const selectedService = servicePrices[selectedServiceName as string];
+  const displayPrice = selectedService ? selectedService.display : "";
+  // amount in kobo (USD amount * Exchange Rate * 100)
+  const amountInKobo = selectedService ? selectedService.amount * EXCHANGE_RATE * 100 : 50 * EXCHANGE_RATE * 100;
+
+  const config = {
+    reference: new Date().getTime().toString(),
+    email: selectedEmail || "guest@example.com",
+    amount: amountInKobo,
+    currency: "NGN",
+    publicKey: import.meta.env.VITE_PAYSTACK_PUBLIC_KEY || "",
+    metadata: {
+      custom_fields: [
+        { display_name: "Name", variable_name: "name", value: selectedName || "Guest" },
+        { display_name: "Service", variable_name: "service", value: selectedServiceName || "Unknown" }
+      ]
+    }
+  };
+
+  const initializePayment = usePaystackPayment(config);
+
+  const onSubmit = async (data: BookFormValues) => {
+    initializePayment({
+      onSuccess: async (reference: any) => {
+        try {
+          const { date, time, ...rest } = data;
+          await api.post("/crm/clients", {
+            ...rest,
+            preferredDate: date || undefined,
+            preferredTime: time || undefined,
+            paystackReference: reference.reference,
+            amountPaid: amountInKobo / 100,
+          });
+          setSent(true);
+          toast.success("Payment successful! Your session is booked.");
+        } catch (error) {
+          toast.error("Payment received, but failed to save booking. Please contact support.");
+        }
+      },
+      onClose: () => toast.info("Payment modal closed")
+    });
+  };
+  return (
+    <>
+      <section className="container-px mx-auto max-w-7xl pt-20 pb-10 text-center">
+        <div className="text-xs uppercase tracking-[0.25em] text-ember">Book a Session</div>
+        <h1 className="mt-4 font-display text-5xl sm:text-6xl text-balance">Take the first <em className="text-maroon">step</em></h1>
+        <p className="mt-5 max-w-xl mx-auto text-muted-foreground">Schedule your 15-minute consultation. We'll talk through your needs and find the right path forward.</p>
+      </section>
+
+      <section className="container-px mx-auto max-w-7xl pb-24 grid lg:grid-cols-5 gap-10">
+        {sent ? (
+          <div className="lg:col-span-3 rounded-3xl bg-maroon/5 border border-maroon/20 p-12 text-center flex flex-col items-center justify-center">
+            <div className="h-16 w-16 rounded-full bg-maroon text-cream flex items-center justify-center text-2xl mb-6"><Check className="h-8 w-8" /></div>
+            <h2 className="font-display text-4xl text-maroon">Thank You!</h2>
+            <p className="mt-4 text-foreground/80 text-lg">Your payment was successful and your session is confirmed. We will reach out to you shortly.</p>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit(onSubmit)} className="lg:col-span-3 rounded-3xl bg-card border border-border/60 p-8 lg:p-10">
+          <h2 className="font-display text-3xl">Schedule your consultation</h2>
+          <p className="text-sm text-muted-foreground mt-2">Fields marked * are required.</p>
+
+          <div className="mt-8 grid sm:grid-cols-2 gap-5">
+            <F label="Full name *" register={register("name")} error={errors.name?.message} />
+            <F label="Email *" type="email" register={register("email")} error={errors.email?.message} />
+            <F label="Phone *" register={register("phone")} error={errors.phone?.message} placeholder="+234…" />
+            <F label="Location / Country *" register={register("location")} error={errors.location?.message} placeholder="e.g., Lagos, Nigeria" />
+            <F label="Service Type *" as="select" register={register("service")} error={errors.service?.message}>
+              <option value="">Select a service</option>
+              <optgroup label="Individual Counseling">
+                <option value="Individual Counseling">1 Session ($50)</option>
+                <option value="Individual Counseling (6-session package)">6-Session Package ($270)</option>
+                <option value="Individual Counseling (12-session healing journey)">12-Session Journey ($500)</option>
+              </optgroup>
+              <optgroup label="Premarital Counseling">
+                <option value="Premarital Counseling">1 Session ($30)</option>
+                <option value="Premarital Counseling (4-session package)">4-Session Package ($100)</option>
+                <option value="Premarital Counseling (8-session package)">8-Session Package ($200)</option>
+              </optgroup>
+              <optgroup label="Marriage & Couples">
+                <option value="Marriage & Couples Counseling">1 Session ($100)</option>
+                <option value="Marriage & Couples (6-session package)">6-Session Package ($550)</option>
+                <option value="Marriage & Couples (12-session Relationship Renewal)">12-Session Renewal ($1000)</option>
+              </optgroup>
+              <optgroup label="Family Life">
+                <option value="Family Life Counseling">1 Session ($150)</option>
+                <option value="Family Life (6-session package)">6-Session Package ($800)</option>
+                <option value="Family Life (12-session Family Harmony)">12-Session Harmony ($1500)</option>
+              </optgroup>
+              <optgroup label="Other">
+                <option value="Faith & Life Coaching">Faith & Life Coaching</option>
+                <option value="Online Counseling">Online Counseling</option>
+              </optgroup>
+            </F>
+            <F label="Session Type *" as="select" register={register("sessionType")} error={errors.sessionType?.message}>
+              <option value="Online (Zoom/Google Meet)">Online (Zoom/Google Meet)</option>
+              <option value="Phone Call">Phone Call</option>
+            </F>
+            <F label="Preferred Date" type="date" register={register("date")} />
+            <F label="Preferred Time" type="time" register={register("time")} />
+            <div className="sm:col-span-2">
+              <F label="Tell us about your needs" as="textarea" register={register("needs")} placeholder="What brings you to counseling? What would you like to work on?" />
+            </div>
+          </div>
+
+          <button disabled={isSubmitting || sent} className="mt-7 flex items-center justify-center gap-2 rounded-full bg-maroon text-primary-foreground px-7 py-3.5 font-medium hover:bg-maroon/90 w-full sm:w-auto disabled:opacity-70">
+            {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            {sent ? "Request received ✓ — we'll be in touch" : `Continue to consultation ${displayPrice ? `(${displayPrice})` : ""}`}
+          </button>
+          </form>
+        )}
+
+        <aside className="lg:col-span-2 space-y-5">
+          {[
+            { n: 1, t: "15-Minute Consultation", d: "Initial call to discuss your needs and goals." },
+            { n: 2, t: "Welcome Package", d: "Pre-counseling forms sent after consultation." },
+            { n: 3, t: "E-Signature Portal", d: "Securely sign and submit forms online." },
+            { n: 4, t: "Your First Session", d: "Scheduled at a time that works for you." },
+          ].map(s => (
+            <div key={s.n} className="rounded-3xl bg-card border border-border/60 p-6 flex gap-5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-maroon text-cream font-display text-xl">{s.n}</div>
+              <div>
+                <h3 className="font-display text-lg">{s.t}</h3>
+                <p className="text-sm text-muted-foreground mt-1">{s.d}</p>
+              </div>
+            </div>
+          ))}
+          <div className="rounded-3xl bg-maroon text-cream p-6">
+            <h3 className="font-display text-xl">What's included</h3>
+            <ul className="mt-3 space-y-2 text-sm text-cream/85">
+              {["Confidential, faith-based approach", "Flexible scheduling", "Virtual via Zoom or Google Meet", "Welcome package & secure forms"].map(i => (
+                <li key={i} className="flex gap-2"><Check className="h-4 w-4 text-ember shrink-0" />{i}</li>
+              ))}
+            </ul>
+          </div>
+        </aside>
+      </section>
+    </>
+  );
+}
+
+function F({ label, type = "text", placeholder, as, children, register, error }: any) {
+  const cls = `mt-2 w-full rounded-xl border ${error ? 'border-red-500 focus:border-red-500' : 'border-input focus:border-maroon'} bg-cream px-4 py-3 text-sm focus:outline-none transition`;
+  return (
+    <label className="block">
+      <span className="text-xs uppercase tracking-[0.15em] text-muted-foreground font-medium">{label}</span>
+      {as === "textarea" ? (
+        <textarea {...register} rows={5} placeholder={placeholder} className={cls} />
+      ) : as === "select" ? (
+        <select {...register} className={cls}>{children}</select>
+      ) : (
+        <input {...register} type={type} placeholder={placeholder} className={cls} />
+      )}
+      {error && <span className="text-xs text-red-500 mt-1 block">{error}</span>}
+    </label>
+  );
+}
