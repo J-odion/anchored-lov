@@ -36,6 +36,26 @@ export class Booking {
   @Prop()
   paystackReference: string;
 
+  @Prop({
+    type: String,
+    enum: ['paystack', 'bank_transfer'],
+    default: 'paystack',
+  })
+  paymentMethod: 'paystack' | 'bank_transfer';
+
+  @Prop({
+    type: String,
+    enum: ['pending', 'approved', 'rejected'],
+    default: 'approved',
+  })
+  paymentStatus: 'pending' | 'approved' | 'rejected';
+
+  @Prop()
+  transferNote?: string;
+
+  @Prop()
+  paymentApprovedAt?: Date;
+
   @Prop()
   amountPaid: number;
 

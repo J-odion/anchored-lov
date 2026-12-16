@@ -20,6 +20,7 @@ import {
   CreateGoalDto,
   PublicDonationDto,
   RecordDonationDto,
+  UpdateDonationStatusDto,
   UpdateGoalDto,
 } from './dto/project-items.dto.js';
 import { AdminGuard } from '../auth/admin.guard.js';
@@ -139,6 +140,20 @@ export class ProjectsController {
   @Post(':id/donations')
   recordDonation(@Param('id') id: string, @Body() dto: RecordDonationDto) {
     return this.projectsService.recordDonation(id, dto);
+  }
+
+  @UseGuards(AdminGuard)
+  @Patch(':id/donations/:donationId/status')
+  updateDonationStatus(
+    @Param('id') id: string,
+    @Param('donationId') donationId: string,
+    @Body() dto: UpdateDonationStatusDto,
+  ) {
+    return this.projectsService.updateDonationStatus(
+      id,
+      donationId,
+      dto.paymentStatus,
+    );
   }
 
   @UseGuards(AdminGuard)

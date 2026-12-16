@@ -1,4 +1,12 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, IsNumber } from 'class-validator';
+import {
+  IsEmail,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsNumber,
+  MaxLength,
+} from 'class-validator';
 
 export class CreateClientDto {
   @IsNotEmpty()
@@ -37,9 +45,18 @@ export class CreateClientDto {
   @IsString()
   needs?: string;
 
-  @IsNotEmpty()
+  @IsOptional()
+  @IsIn(['paystack', 'bank_transfer'])
+  paymentMethod?: 'paystack' | 'bank_transfer';
+
+  @IsOptional()
   @IsString()
-  paystackReference: string;
+  paystackReference?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  transferNote?: string;
 
   @IsOptional()
   @IsNumber()

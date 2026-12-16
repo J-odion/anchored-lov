@@ -61,6 +61,7 @@ export interface ProjectDonation {
   donorEmail?: string;
   amount: number;
   paymentMethod: "paystack" | "bank_transfer" | "cash" | "other";
+  paymentStatus?: "pending" | "approved" | "rejected";
   paystackReference?: string;
   note?: string;
   anonymous: boolean;
@@ -70,6 +71,8 @@ export interface ProjectDonation {
 export interface ProjectCashFlow {
   budgetAmount: number;
   totalDonations: number;
+  pendingDonationsAmount?: number;
+  pendingDonationsCount?: number;
   totalSpent: number;
   netCashBalance: number;
   budgetRemaining: number;
@@ -695,6 +698,32 @@ function ProjectDetailWorkspace({
       toast.error(getApiError(err, "Failed to record donation")),
   });
 
+  const updateDonationStatusMutation = useMutation({
+    mutationFn: async ({
+      donationId,
+      paymentStatus,
+    }: {
+      donationId: string;
+      paymentStatus: "approved" | "pending" | "rejected";
+    }) =>
+      (
+        await adminApi.patch(
+          `/projects/${project._id}/donations/${donationId}/status`,
+          { paymentStatus },
+        )
+      ).data,
+    onSuccess: (_, vars) => {
+      onUpdated();
+      toast.success(
+        vars.paymentStatus === "approved"
+          ? "Donation approved!"
+          : `Donation marked as ${vars.paymentStatus}`,
+      );
+    },
+    onError: (err: any) =>
+      toast.error(getApiError(err, "Failed to update donation status")),
+  });
+
   const removeDonationMutation = useMutation({
     mutationFn: async (donationId: string) =>
       (
@@ -865,6 +894,12 @@ function ProjectDetailWorkspace({
           <div className="text-xs text-muted-foreground mt-1">
             {cf.fundingProgressPercent}% of budget · Gap: ₦
             {cf.fundingGap.toLocaleString()}
+            {(cf.pendingDonationsCount || 0) > 0 && (
+              <span className="block text-amber-700 font-medium mt-0.5">
+                {cf.pendingDonationsCount} pending transfer (₦
+                {(cf.pendingDonationsAmount || 0).toLocaleString()})
+              </span>
+            )}
           </div>
         </div>
 
@@ -1276,11 +1311,21 @@ function ProjectDetailWorkspace({
                   className="py-3 flex items-start justify-between gap-3 text-sm"
                 >
                   <div>
-                    <p className="font-medium text-foreground">
+                    <p className="font-medium text-foreground flex flex-wrap items-center gap-1.5">
                       {d.donorName}
                       {d.anonymous && (
-                        <span className="ml-2 text-[10px] uppercase bg-stone-200 text-stone-700 px-1.5 py-0.5 rounded">
+                        <span className="text-[10px] uppercase bg-stone-200 text-stone-700 px-1.5 py-0.5 rounded">
                           Anonymous
+                        </span>
+                      )}
+                      {d.paymentStatus === "pending" && (
+                        <span className="text-[10px] uppercase bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-bold">
+                          Pending Approval
+                        </span>
+                      )}
+                      {d.paymentStatus === "rejected" && (
+                        <span className="text-[10px] uppercase bg-red-100 text-red-700 px-1.5 py-0.5 rounded font-bold">
+                          Rejected
                         </span>
                       )}
                     </p>
@@ -1292,6 +1337,36 @@ function ProjectDetailWorkspace({
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {d.note}
                       </p>
+                    )}
+                    {d.paymentStatus === "pending" && (
+                      <div className="mt-2 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={updateDonationStatusMutation.isPending}
+                          onClick={() =>
+                            updateDonationStatusMutation.mutate({
+                              donationId: d._id,
+                              paymentStatus: "approved",
+                            })
+                          }
+                          className="rounded-full bg-emerald-700 text-white px-2.5 py-0.5 text-[11px] font-medium hover:bg-emerald-800 transition"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={updateDonationStatusMutation.isPending}
+                          onClick={() =>
+                            updateDonationStatusMutation.mutate({
+                              donationId: d._id,
+                              paymentStatus: "rejected",
+                            })
+                          }
+                          className="rounded-full bg-red-100 text-red-700 px-2.5 py-0.5 text-[11px] font-medium hover:bg-red-200 transition"
+                        >
+                          Reject
+                        </button>
+                      </div>
                     )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">

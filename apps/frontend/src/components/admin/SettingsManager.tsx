@@ -13,6 +13,12 @@ import { toast } from "sonner";
 import { API_BASE_URL, adminApi } from "@/lib/api";
 
 interface AdminPaymentSettings {
+  paymentMode: "bank_transfer" | "paystack";
+  bankDetails: {
+    accountNumber: string;
+    bankName: string;
+    accountName: string;
+  };
   paystackPublicKey: string;
   paystackSecretKeyConfigured: boolean;
   paystackSecretKeyMasked: string | null;
@@ -36,6 +42,14 @@ export function SettingsManager() {
     queryFn: async () => (await adminApi.get("/settings/admin")).data,
   });
 
+  const [paymentMode, setPaymentMode] = useState<"bank_transfer" | "paystack">(
+    "bank_transfer",
+  );
+  const [bankAccountNumber, setBankAccountNumber] = useState("1029116942");
+  const [bankName, setBankName] = useState("GTB");
+  const [bankAccountName, setBankAccountName] = useState(
+    "Folashade Elizabeth Bamitale-Laizer",
+  );
   const [publicKey, setPublicKey] = useState("");
   const [secretKey, setSecretKey] = useState("");
   const [usdRate, setUsdRate] = useState("1500");
@@ -47,6 +61,15 @@ export function SettingsManager() {
 
   useEffect(() => {
     if (settings) {
+      setPaymentMode(settings.paymentMode || "bank_transfer");
+      if (settings.bankDetails) {
+        setBankAccountNumber(settings.bankDetails.accountNumber || "1029116942");
+        setBankName(settings.bankDetails.bankName || "GTB");
+        setBankAccountName(
+          settings.bankDetails.accountName ||
+            "Folashade Elizabeth Bamitale-Laizer",
+        );
+      }
       setPublicKey(settings.paystackPublicKey || "");
       setUsdRate(String(settings.usdToNgnRate || 1500));
     }
@@ -54,6 +77,10 @@ export function SettingsManager() {
 
   const savePaymentMutation = useMutation({
     mutationFn: async (payload: {
+      paymentMode?: "bank_transfer" | "paystack";
+      bankAccountNumber?: string;
+      bankName?: string;
+      bankAccountName?: string;
       paystackPublicKey?: string;
       paystackSecretKey?: string;
       usdToNgnRate?: number;
@@ -101,10 +128,18 @@ export function SettingsManager() {
   const handleSavePayment = (e: React.FormEvent) => {
     e.preventDefault();
     const payload: {
+      paymentMode: "bank_transfer" | "paystack";
+      bankAccountNumber: string;
+      bankName: string;
+      bankAccountName: string;
       paystackPublicKey?: string;
       paystackSecretKey?: string;
       usdToNgnRate?: number;
     } = {
+      paymentMode,
+      bankAccountNumber: bankAccountNumber.trim(),
+      bankName: bankName.trim(),
+      bankAccountName: bankAccountName.trim(),
       usdToNgnRate: Number(usdRate) || 1500,
     };
     if (publicKey.trim()) payload.paystackPublicKey = publicKey.trim();
@@ -173,6 +208,82 @@ export function SettingsManager() {
           </div>
         ) : (
           <form onSubmit={handleSavePayment} className="space-y-4">
+            <div className="rounded-2xl bg-cream/70 border border-border/60 p-4 space-y-3">
+              <div className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">
+                Active Checkout Method
+              </div>
+              <div className="grid sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMode("bank_transfer")}
+                  className={`rounded-xl border p-3 text-left transition ${
+                    paymentMode === "bank_transfer"
+                      ? "border-maroon bg-maroon/10 text-maroon"
+                      : "border-border bg-card text-foreground hover:bg-cream"
+                  }`}
+                >
+                  <div className="text-sm font-semibold">
+                    Bank Transfer (Manual)
+                  </div>
+                  <div className="text-[11px] opacity-80 mt-0.5">
+                    Shows GTB account at checkout; approve payments manually in CRM.
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentMode("paystack")}
+                  className={`rounded-xl border p-3 text-left transition ${
+                    paymentMode === "paystack"
+                      ? "border-maroon bg-maroon/10 text-maroon"
+                      : "border-border bg-card text-foreground hover:bg-cream"
+                  }`}
+                >
+                  <div className="text-sm font-semibold">
+                    Paystack (Automated)
+                  </div>
+                  <div className="text-[11px] opacity-80 mt-0.5">
+                    Instant card/transfer verification via Paystack.
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-3">
+              <label className="block">
+                <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+                  Account Number
+                </span>
+                <input
+                  type="text"
+                  value={bankAccountNumber}
+                  onChange={(e) => setBankAccountNumber(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-input bg-cream px-3.5 py-2 text-sm font-mono focus:border-maroon focus:outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+                  Bank Name
+                </span>
+                <input
+                  type="text"
+                  value={bankName}
+                  onChange={(e) => setBankName(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-input bg-cream px-3.5 py-2 text-sm focus:border-maroon focus:outline-none"
+                />
+              </label>
+              <label className="block sm:col-span-3">
+                <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+                  Account Name
+                </span>
+                <input
+                  type="text"
+                  value={bankAccountName}
+                  onChange={(e) => setBankAccountName(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-input bg-cream px-3.5 py-2 text-sm focus:border-maroon focus:outline-none"
+                />
+              </label>
+            </div>
+
             <label className="block">
               <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
                 Paystack Public Key

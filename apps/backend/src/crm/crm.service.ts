@@ -67,7 +67,6 @@ export class CrmService {
 
   async createClient(createClientDto: CreateClientDto): Promise<Contact> {
     const normalizedEmail = createClientDto.email.trim().toLowerCase();
-    const reference = createClientDto.paystackReference.trim();
 
     // Validate service & expected price server-side
     const exchangeRate = await this.settingsService.getUsdToNgnRate();
@@ -81,61 +80,85 @@ export class CrmService {
       );
     }
 
-    // Check for replay attacks
-    const existingBooking = await this.contactModel.findOne({
-      'bookings.paystackReference': reference,
-    });
-    if (existingBooking) {
-      throw new ConflictException(
-        'Payment reference already used for a booking.',
-      );
-    }
-
-    const secretKey = await this.settingsService.getPaystackSecretKey();
-    const isProduction =
-      this.configService.get<string>('NODE_ENV') === 'production';
-
+    const paymentMethod = createClientDto.paymentMethod || 'paystack';
+    let reference = createClientDto.paystackReference?.trim() || '';
     let verifiedAmountNgn = expectedAmountKobo / 100;
+    let paymentStatus: 'pending' | 'approved' = 'approved';
 
-    if (!secretKey) {
-      if (isProduction) {
-        throw new InternalServerErrorException(
-          'Payment verification is not configured on the server.',
+    if (paymentMethod === 'bank_transfer') {
+      paymentStatus = 'pending';
+      if (!reference) {
+        reference = `BT-${Date.now().toString(36).toUpperCase()}`;
+      }
+      const existingBooking = await this.contactModel.findOne({
+        'bookings.paystackReference': reference,
+      });
+      if (existingBooking) {
+        throw new ConflictException(
+          'This transfer reference has already been submitted.',
         );
       }
-      this.logger.warn(
-        'PAYSTACK_SECRET_KEY is not set in backend .env — skipping live Paystack verification in non-production mode.',
-      );
     } else {
-      try {
-        const safeRef = encodeURIComponent(reference);
-        const response = await axios.get(
-          `https://api.paystack.co/transaction/verify/${safeRef}`,
-          {
-            headers: { Authorization: `Bearer ${secretKey}` },
-          },
+      if (!reference) {
+        throw new BadRequestException(
+          'Payment reference is required for Paystack bookings.',
         );
-        const tx = response.data?.data;
-        if (!tx || tx.status !== 'success') {
-          throw new BadRequestException(
-            `Payment verification failed: Status is ${tx?.status ?? 'unknown'}`,
+      }
+
+      // Check for replay attacks
+      const existingBooking = await this.contactModel.findOne({
+        'bookings.paystackReference': reference,
+      });
+      if (existingBooking) {
+        throw new ConflictException(
+          'Payment reference already used for a booking.',
+        );
+      }
+
+      const secretKey = await this.settingsService.getPaystackSecretKey();
+      const isProduction =
+        this.configService.get<string>('NODE_ENV') === 'production';
+
+      if (!secretKey) {
+        if (isProduction) {
+          throw new InternalServerErrorException(
+            'Payment verification is not configured on the server.',
           );
         }
-        if (tx.currency && tx.currency !== 'NGN') {
-          throw new BadRequestException(
-            `Unexpected payment currency: ${tx.currency}`,
+        this.logger.warn(
+          'PAYSTACK_SECRET_KEY is not set — skipping live Paystack verification in non-production mode.',
+        );
+      } else {
+        try {
+          const safeRef = encodeURIComponent(reference);
+          const response = await axios.get(
+            `https://api.paystack.co/transaction/verify/${safeRef}`,
+            {
+              headers: { Authorization: `Bearer ${secretKey}` },
+            },
           );
+          const tx = response.data?.data;
+          if (!tx || tx.status !== 'success') {
+            throw new BadRequestException(
+              `Payment verification failed: Status is ${tx?.status ?? 'unknown'}`,
+            );
+          }
+          if (tx.currency && tx.currency !== 'NGN') {
+            throw new BadRequestException(
+              `Unexpected payment currency: ${tx.currency}`,
+            );
+          }
+          if (typeof tx.amount !== 'number' || tx.amount < expectedAmountKobo) {
+            throw new BadRequestException(
+              'Verified payment amount does not match the selected service.',
+            );
+          }
+          verifiedAmountNgn = tx.amount / 100;
+        } catch (error) {
+          if (error instanceof BadRequestException) throw error;
+          this.logger.error('Failed to verify Paystack reference', error);
+          throw new BadRequestException('Payment verification process failed.');
         }
-        if (typeof tx.amount !== 'number' || tx.amount < expectedAmountKobo) {
-          throw new BadRequestException(
-            'Verified payment amount does not match the selected service.',
-          );
-        }
-        verifiedAmountNgn = tx.amount / 100;
-      } catch (error) {
-        if (error instanceof BadRequestException) throw error;
-        this.logger.error('Failed to verify Paystack reference', error);
-        throw new BadRequestException('Payment verification process failed.');
       }
     }
 
@@ -146,6 +169,10 @@ export class CrmService {
       preferredTime: createClientDto.preferredTime,
       needs: createClientDto.needs,
       paystackReference: reference,
+      paymentMethod,
+      paymentStatus,
+      transferNote: createClientDto.transferNote?.trim() || undefined,
+      ...(paymentStatus === 'approved' ? { paymentApprovedAt: new Date() } : {}),
       amountPaid: verifiedAmountNgn,
     };
 
@@ -241,6 +268,43 @@ export class CrmService {
       .exec();
 
     return { sent: true, id };
+  }
+
+  async updateBookingPaymentStatus(
+    contactId: string,
+    reference: string,
+    paymentStatus: 'approved' | 'pending' | 'rejected',
+  ): Promise<Contact> {
+    if (!Types.ObjectId.isValid(contactId)) {
+      throw new BadRequestException('Invalid contact ID');
+    }
+    const contact = await this.contactModel.findById(contactId).exec();
+    if (!contact) {
+      throw new NotFoundException('Contact not found');
+    }
+
+    const booking = contact.bookings.find(
+      (b) => b.paystackReference === reference,
+    );
+    if (!booking) {
+      throw new NotFoundException('Booking not found for this reference');
+    }
+
+    const wasApproved = booking.paymentStatus === 'approved';
+    booking.paymentStatus = paymentStatus;
+    if (paymentStatus === 'approved') {
+      booking.paymentApprovedAt = new Date();
+    }
+    await contact.save();
+
+    if (paymentStatus === 'approved' && !wasApproved) {
+      await this.emailService.sendPaymentApprovedEmail(
+        { name: contact.name, email: contact.email },
+        booking,
+      );
+    }
+
+    return contact;
   }
 
   async addClinicalNote(id: string, content: string, author = 'Admin') {

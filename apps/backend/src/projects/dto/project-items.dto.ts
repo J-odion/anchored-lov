@@ -133,9 +133,13 @@ export class PublicDonationDto {
   @Min(100)
   amount: number;
 
-  @IsNotEmpty()
+  @IsOptional()
+  @IsIn(['paystack', 'bank_transfer'])
+  paymentMethod?: 'paystack' | 'bank_transfer';
+
+  @IsOptional()
   @IsString()
-  paystackReference: string;
+  paystackReference?: string;
 
   @IsOptional()
   @IsString()
@@ -145,4 +149,10 @@ export class PublicDonationDto {
   @IsOptional()
   @IsBoolean()
   anonymous?: boolean;
+}
+
+export class UpdateDonationStatusDto {
+  @IsNotEmpty()
+  @IsIn(['approved', 'pending', 'rejected'])
+  paymentStatus: 'approved' | 'pending' | 'rejected';
 }

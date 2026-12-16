@@ -85,6 +85,13 @@ export class ProjectDonation {
   })
   paymentMethod: 'paystack' | 'bank_transfer' | 'cash' | 'other';
 
+  @Prop({
+    type: String,
+    default: 'approved',
+    enum: ['pending', 'approved', 'rejected'],
+  })
+  paymentStatus?: 'pending' | 'approved' | 'rejected';
+
   @Prop({ trim: true })
   paystackReference?: string;
 

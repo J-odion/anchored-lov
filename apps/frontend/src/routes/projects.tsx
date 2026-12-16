@@ -14,6 +14,11 @@ import {
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import type { ProjectCashFlow, ProjectStatus } from "@/components/admin/ProjectsManager";
+import {
+  BankTransferModal,
+  FALLBACK_BANK_DETAILS,
+  type BankDetails,
+} from "@/components/site/BankTransferModal";
 
 interface PublicProject {
   _id: string;
@@ -269,8 +274,12 @@ function DonateCauseModal({
   const [amount, setAmount] = useState("10000");
   const [note, setNote] = useState("");
   const [anonymous, setAnonymous] = useState(false);
+  const [showTransferStep, setShowTransferStep] = useState(false);
+  const [submittingTransfer, setSubmittingTransfer] = useState(false);
 
   const { data: publicSettings } = useQuery<{
+    paymentMode: "bank_transfer" | "paystack";
+    bankDetails: BankDetails;
     paystackPublicKey: string;
     paystackConfigured: boolean;
   }>({
@@ -279,6 +288,8 @@ function DonateCauseModal({
     staleTime: 60_000,
   });
 
+  const paymentMode = publicSettings?.paymentMode || "bank_transfer";
+  const bankDetails = publicSettings?.bankDetails || FALLBACK_BANK_DETAILS;
   const activePaystackPublicKey =
     publicSettings?.paystackPublicKey ||
     import.meta.env.VITE_PAYSTACK_PUBLIC_KEY ||
@@ -308,14 +319,20 @@ function DonateCauseModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!donorName.trim() || !donorEmail.trim() || numericAmount < 100) {
+      toast.error("Please enter your name, email, and an amount of at least ₦100.");
+      return;
+    }
+
+    if (paymentMode === "bank_transfer") {
+      setShowTransferStep(true);
+      return;
+    }
+
     if (!activePaystackPublicKey) {
       toast.error(
         "Online donations are not configured yet. Please contact Anchored Love directly to support this cause.",
       );
-      return;
-    }
-    if (!donorName.trim() || !donorEmail.trim() || numericAmount < 100) {
-      toast.error("Please enter your name, email, and an amount of at least ₦100.");
       return;
     }
 
@@ -326,6 +343,7 @@ function DonateCauseModal({
             donorName: donorName.trim(),
             donorEmail: donorEmail.trim(),
             amount: numericAmount,
+            paymentMethod: "paystack",
             paystackReference: reference.reference,
             note: note.trim() || undefined,
             anonymous,
@@ -341,6 +359,46 @@ function DonateCauseModal({
       onClose: () => toast.info("Donation checkout closed"),
     });
   };
+
+  const handleConfirmTransfer = async (transferRef: string) => {
+    setSubmittingTransfer(true);
+    try {
+      const combinedNote = [note.trim(), transferRef ? `Transfer Ref: ${transferRef}` : ""]
+        .filter(Boolean)
+        .join(" · ");
+      await api.post(`/projects/${project._id}/donations/public`, {
+        donorName: donorName.trim(),
+        donorEmail: donorEmail.trim(),
+        amount: numericAmount,
+        paymentMethod: "bank_transfer",
+        note: combinedNote || undefined,
+        anonymous,
+      });
+      toast.success(
+        "Thank you! Your transfer has been submitted and will be verified by our team.",
+      );
+      onSuccess();
+    } catch {
+      toast.error("Could not submit donation transfer. Please try again.");
+    } finally {
+      setSubmittingTransfer(false);
+    }
+  };
+
+  if (showTransferStep) {
+    return (
+      <BankTransferModal
+        open
+        title="Donate via Bank Transfer"
+        subtitle={project.name}
+        amountNgn={numericAmount}
+        bankDetails={bankDetails}
+        submitting={submittingTransfer}
+        onClose={() => setShowTransferStep(false)}
+        onConfirm={handleConfirmTransfer}
+      />
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
@@ -445,7 +503,9 @@ function DonateCauseModal({
             type="submit"
             className="w-full rounded-full bg-maroon text-cream py-3 text-sm font-medium hover:bg-maroon/90 transition"
           >
-            Donate ₦{numericAmount.toLocaleString()} via Paystack
+            {paymentMode === "bank_transfer"
+              ? `Proceed to Transfer ₦${numericAmount.toLocaleString()}`
+              : `Donate ₦${numericAmount.toLocaleString()} via Paystack`}
           </button>
         </form>
       </div>

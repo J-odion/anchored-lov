@@ -1,13 +1,34 @@
 import {
   IsBoolean,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
   Matches,
+  MaxLength,
   Min,
 } from 'class-validator';
 
 export class UpdatePaymentSettingsDto {
+  @IsOptional()
+  @IsIn(['bank_transfer', 'paystack'])
+  paymentMode?: 'bank_transfer' | 'paystack';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  bankAccountNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  bankName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(140)
+  bankAccountName?: string;
+
   @IsOptional()
   @IsString()
   @Matches(/^(pk_(test|live)_[A-Za-z0-9]+)?$/, {

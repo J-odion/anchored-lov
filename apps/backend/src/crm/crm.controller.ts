@@ -14,6 +14,7 @@ import { CreateClientDto } from './dto/create-client.dto.js';
 import { CreateSubscriberDto } from './dto/create-subscriber.dto.js';
 import { SendEmailDto } from './dto/send-email.dto.js';
 import { UpdateContactStatusDto } from './dto/update-contact-status.dto.js';
+import { UpdateBookingPaymentStatusDto } from './dto/update-booking-payment-status.dto.js';
 import { AddClinicalNoteDto } from './dto/add-clinical-note.dto.js';
 import { AdminGuard } from '../auth/admin.guard.js';
 
@@ -61,6 +62,19 @@ export class CrmController {
     @Body() dto: UpdateContactStatusDto,
   ) {
     return this.crmService.updateContactStatus(id, dto.status);
+  }
+
+  @UseGuards(AdminGuard)
+  @Patch('contacts/:id/bookings/payment-status')
+  async updateBookingPaymentStatus(
+    @Param('id') id: string,
+    @Body() dto: UpdateBookingPaymentStatusDto,
+  ) {
+    return this.crmService.updateBookingPaymentStatus(
+      id,
+      dto.reference,
+      dto.paymentStatus,
+    );
   }
 
   @UseGuards(AdminGuard)

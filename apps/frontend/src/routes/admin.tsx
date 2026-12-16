@@ -55,6 +55,9 @@ interface Booking {
   preferredTime?: string;
   needs?: string;
   paystackReference?: string;
+  paymentMethod?: "paystack" | "bank_transfer";
+  paymentStatus?: "pending" | "approved" | "rejected";
+  transferNote?: string;
   amountPaid?: number;
   createdAt?: string;
 }
@@ -235,6 +238,33 @@ export default function AdminDashboard() {
     );
   }, [selectedContactId, clients, leads, subscribers]);
 
+  const updatePaymentStatusMutation = useMutation({
+    mutationFn: async ({
+      contactId,
+      reference,
+      paymentStatus,
+    }: {
+      contactId: string;
+      reference: string;
+      paymentStatus: "approved" | "pending" | "rejected";
+    }) =>
+      (
+        await adminApi.patch(
+          `/crm/contacts/${contactId}/bookings/payment-status`,
+          { reference, paymentStatus },
+        )
+      ).data,
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
+      toast.success(
+        vars.paymentStatus === "approved"
+          ? "Payment approved!"
+          : `Payment marked as ${vars.paymentStatus}`,
+      );
+    },
+    onError: () => toast.error("Failed to update payment status"),
+  });
+
   const addNoteMutation = useMutation({
     mutationFn: async ({ id, content }: { id: string; content: string }) =>
       (await adminApi.post(`/crm/contacts/${id}/notes`, { content })).data,
@@ -268,15 +298,29 @@ export default function AdminDashboard() {
     toast.success("Dashboard refreshed");
   };
 
-  // Compute analytics across ALL bookings (not just each client's latest)
-  const { totalRevenue, totalBookings, pieData, barData } = useMemo(() => {
+  // Compute analytics across ALL approved bookings (and track pending transfers separately)
+  const {
+    totalRevenue,
+    totalBookings,
+    pendingCount,
+    pendingAmount,
+    pieData,
+    barData,
+  } = useMemo(() => {
     const allBookings: Booking[] = clients.flatMap((c) => c.bookings || []);
-    const rev = allBookings.reduce((sum, b) => sum + (b.amountPaid || 0), 0);
+    const approvedBookings = allBookings.filter(
+      (b) => !b.paymentStatus || b.paymentStatus === "approved",
+    );
+    const pendingBookings = allBookings.filter(
+      (b) => b.paymentStatus === "pending",
+    );
+    const rev = approvedBookings.reduce((sum, b) => sum + (b.amountPaid || 0), 0);
+    const pAmt = pendingBookings.reduce((sum, b) => sum + (b.amountPaid || 0), 0);
 
     const byService: Record<string, number> = {};
     const byDay: Record<string, { label: string; revenue: number; sortKey: number }> = {};
 
-    for (const b of allBookings) {
+    for (const b of approvedBookings) {
       const svc = b.service || "Unknown";
       byService[svc] = (byService[svc] || 0) + 1;
 
@@ -306,7 +350,9 @@ export default function AdminDashboard() {
 
     return {
       totalRevenue: rev,
-      totalBookings: allBookings.length,
+      totalBookings: approvedBookings.length,
+      pendingCount: pendingBookings.length,
+      pendingAmount: pAmt,
       pieData: pie,
       barData: bar,
     };
@@ -465,8 +511,14 @@ export default function AdminDashboard() {
             </div>
             <div className="mt-2 text-xs text-cream/75 flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5" />
-              Across {totalBookings} total booking{totalBookings === 1 ? "" : "s"}
+              Across {totalBookings} approved booking{totalBookings === 1 ? "" : "s"}
             </div>
+            {pendingCount > 0 && (
+              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 text-amber-200 px-3 py-1 text-[11px] font-medium">
+                {pendingCount} pending transfer{pendingCount === 1 ? "" : "s"} · ₦
+                {pendingAmount.toLocaleString()}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-3 gap-3">
@@ -706,13 +758,60 @@ export default function AdminDashboard() {
                           <p className="font-medium text-emerald-700">
                             ₦{clientTotal.toLocaleString()}
                           </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            {latest.paymentStatus === "pending" ? (
+                              <span className="bg-amber-100 text-amber-800 px-2 py-0.5 rounded text-[10px] uppercase font-bold">
+                                Pending Approval
+                              </span>
+                            ) : latest.paymentStatus === "rejected" ? (
+                              <span className="bg-red-100 text-red-700 px-2 py-0.5 rounded text-[10px] uppercase font-bold">
+                                Rejected
+                              </span>
+                            ) : (
+                              <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded text-[10px] uppercase font-bold">
+                                Approved
+                              </span>
+                            )}
+                          </div>
                           {latest.paystackReference && (
                             <p
                               className="text-[10px] text-muted-foreground font-mono mt-1"
                               title={latest.paystackReference}
                             >
-                              {latest.paystackReference.slice(0, 12)}…
+                              {latest.paystackReference.slice(0, 14)}
                             </p>
+                          )}
+                          {latest.paymentStatus === "pending" && latest.paystackReference && (
+                            <div className="mt-2 flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={updatePaymentStatusMutation.isPending}
+                                onClick={() =>
+                                  updatePaymentStatusMutation.mutate({
+                                    contactId: client._id,
+                                    reference: latest.paystackReference!,
+                                    paymentStatus: "approved",
+                                  })
+                                }
+                                className="rounded-full bg-emerald-700 text-white px-2.5 py-1 text-[11px] font-medium hover:bg-emerald-800 transition"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                disabled={updatePaymentStatusMutation.isPending}
+                                onClick={() =>
+                                  updatePaymentStatusMutation.mutate({
+                                    contactId: client._id,
+                                    reference: latest.paystackReference!,
+                                    paymentStatus: "rejected",
+                                  })
+                                }
+                                className="rounded-full bg-red-100 text-red-700 px-2.5 py-1 text-[11px] font-medium hover:bg-red-200 transition"
+                              >
+                                Reject
+                              </button>
+                            </div>
                           )}
                         </td>
                         <td className="px-6 py-5 align-top text-right whitespace-nowrap">
@@ -1017,8 +1116,44 @@ export default function AdminDashboard() {
                             {b.needs}
                           </p>
                         )}
-                        <div className="text-[11px] text-muted-foreground font-mono mt-2">
-                          Ref: {b.paystackReference || "—"}
+                        <div className="flex flex-wrap items-center justify-between gap-2 mt-2">
+                          <div className="text-[11px] text-muted-foreground font-mono">
+                            Ref: {b.paystackReference || "—"}
+                            {b.paymentMethod === "bank_transfer" ? " (Bank Transfer)" : ""}
+                            {b.transferNote ? ` · ${b.transferNote}` : ""}
+                          </div>
+                          {b.paymentStatus === "pending" && b.paystackReference && (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={updatePaymentStatusMutation.isPending}
+                                onClick={() =>
+                                  updatePaymentStatusMutation.mutate({
+                                    contactId: selectedContact._id,
+                                    reference: b.paystackReference!,
+                                    paymentStatus: "approved",
+                                  })
+                                }
+                                className="rounded-full bg-emerald-700 text-white px-3 py-1 text-[11px] font-medium hover:bg-emerald-800 transition"
+                              >
+                                Approve Payment
+                              </button>
+                              <button
+                                type="button"
+                                disabled={updatePaymentStatusMutation.isPending}
+                                onClick={() =>
+                                  updatePaymentStatusMutation.mutate({
+                                    contactId: selectedContact._id,
+                                    reference: b.paystackReference!,
+                                    paymentStatus: "rejected",
+                                  })
+                                }
+                                className="rounded-full bg-red-100 text-red-700 px-3 py-1 text-[11px] font-medium hover:bg-red-200 transition"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}

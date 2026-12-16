@@ -21,6 +21,12 @@ import {
 import { UpdatePaymentSettingsDto } from './dto/update-payment-settings.dto.js';
 import { DEFAULT_EXCHANGE_RATE } from '../crm/pricing.js';
 
+export const DEFAULT_BANK_DETAILS = {
+  accountNumber: '1029116942',
+  bankName: 'GTB',
+  accountName: 'Folashade Elizabeth Bamitale-Laizer',
+};
+
 @Injectable()
 export class SettingsService {
   private readonly logger = new Logger(SettingsService.name);
@@ -128,12 +134,33 @@ export class SettingsService {
     return envRate >= 100 ? envRate : DEFAULT_EXCHANGE_RATE;
   }
 
-  async getPublicSettings() {
-    const [paystackPublicKey, usdToNgnRate] = await Promise.all([
-      this.getPaystackPublicKey(),
-      this.getUsdToNgnRate(),
-    ]);
+  async getPaymentMode(): Promise<'bank_transfer' | 'paystack'> {
+    const doc = await this.getDoc();
+    return doc?.paymentMode || 'bank_transfer';
+  }
+
+  async getBankDetails() {
+    const doc = await this.getDoc();
     return {
+      accountNumber:
+        doc?.bankAccountNumber?.trim() || DEFAULT_BANK_DETAILS.accountNumber,
+      bankName: doc?.bankName?.trim() || DEFAULT_BANK_DETAILS.bankName,
+      accountName:
+        doc?.bankAccountName?.trim() || DEFAULT_BANK_DETAILS.accountName,
+    };
+  }
+
+  async getPublicSettings() {
+    const [paystackPublicKey, usdToNgnRate, paymentMode, bankDetails] =
+      await Promise.all([
+        this.getPaystackPublicKey(),
+        this.getUsdToNgnRate(),
+        this.getPaymentMode(),
+        this.getBankDetails(),
+      ]);
+    return {
+      paymentMode,
+      bankDetails,
       paystackPublicKey,
       usdToNgnRate,
       paystackConfigured: Boolean(paystackPublicKey),
@@ -163,6 +190,8 @@ export class SettingsService {
           : 'none';
 
     return {
+      paymentMode: doc?.paymentMode || 'bank_transfer',
+      bankDetails: await this.getBankDetails(),
       paystackPublicKey: activePublic,
       paystackSecretKeyConfigured: Boolean(activeSecret),
       paystackSecretKeyMasked: this.maskSecret(activeSecret),
@@ -194,6 +223,18 @@ export class SettingsService {
     }
 
     const updates: Record<string, any> = {};
+    if (dto.paymentMode !== undefined) {
+      updates.paymentMode = dto.paymentMode;
+    }
+    if (dto.bankAccountNumber !== undefined && dto.bankAccountNumber.trim()) {
+      updates.bankAccountNumber = dto.bankAccountNumber.trim();
+    }
+    if (dto.bankName !== undefined && dto.bankName.trim()) {
+      updates.bankName = dto.bankName.trim();
+    }
+    if (dto.bankAccountName !== undefined && dto.bankAccountName.trim()) {
+      updates.bankAccountName = dto.bankAccountName.trim();
+    }
     if (dto.paystackPublicKey !== undefined && dto.paystackPublicKey.trim()) {
       updates.paystackPublicKey = dto.paystackPublicKey.trim();
     }

@@ -30,6 +30,8 @@ import { SettingsService } from '../settings/settings.service.js';
 export interface ProjectCashFlow {
   budgetAmount: number;
   totalDonations: number;
+  pendingDonationsAmount: number;
+  pendingDonationsCount: number;
   totalSpent: number;
   netCashBalance: number;
   budgetRemaining: number;
@@ -42,11 +44,22 @@ export interface ProjectCashFlow {
 
 export function computeCashFlow(project: {
   budgetAmount?: number;
-  donations?: { amount: number }[];
+  donations?: { amount: number; paymentStatus?: string }[];
   expenses?: { amount: number }[];
 }): ProjectCashFlow {
   const budgetAmount = Number(project.budgetAmount || 0);
-  const totalDonations = (project.donations || []).reduce(
+  const donations = project.donations || [];
+  const approvedDonations = donations.filter(
+    (d) => !d.paymentStatus || d.paymentStatus === 'approved',
+  );
+  const pendingDonations = donations.filter(
+    (d) => d.paymentStatus === 'pending',
+  );
+  const totalDonations = approvedDonations.reduce(
+    (sum, d) => sum + Number(d.amount || 0),
+    0,
+  );
+  const pendingDonationsAmount = pendingDonations.reduce(
     (sum, d) => sum + Number(d.amount || 0),
     0,
   );
@@ -67,6 +80,8 @@ export function computeCashFlow(project: {
   return {
     budgetAmount,
     totalDonations,
+    pendingDonationsAmount,
+    pendingDonationsCount: pendingDonations.length,
     totalSpent,
     netCashBalance,
     budgetRemaining,
@@ -475,54 +490,77 @@ export class ProjectsService {
       );
     }
 
-    const reference = dto.paystackReference.trim();
-    const existing = await this.projectModel.findOne({
-      'donations.paystackReference': reference,
-    });
-    if (existing) {
-      throw new ConflictException(
-        'This payment reference has already been recorded.',
-      );
-    }
-
-    const secretKey = await this.settingsService.getPaystackSecretKey();
-    const isProduction =
-      this.configService.get<string>('NODE_ENV') === 'production';
-
+    const paymentMethod = dto.paymentMethod || 'paystack';
+    let reference = dto.paystackReference?.trim() || '';
     let verifiedAmountNgn = dto.amount;
+    let paymentStatus: 'pending' | 'approved' = 'approved';
 
-    if (!secretKey) {
-      if (isProduction) {
-        throw new InternalServerErrorException(
-          'Payment verification is not configured on the server.',
+    if (paymentMethod === 'bank_transfer') {
+      paymentStatus = 'pending';
+      if (!reference) {
+        reference = `BT-CAUSE-${Date.now().toString(36).toUpperCase()}`;
+      }
+      const existing = await this.projectModel.findOne({
+        'donations.paystackReference': reference,
+      });
+      if (existing) {
+        throw new ConflictException(
+          'This transfer reference has already been submitted.',
         );
       }
-      this.logger.warn(
-        'PAYSTACK_SECRET_KEY not set — skipping live Paystack verification for donation in non-production mode.',
-      );
     } else {
-      try {
-        const safeRef = encodeURIComponent(reference);
-        const response = await axios.get(
-          `https://api.paystack.co/transaction/verify/${safeRef}`,
-          {
-            headers: { Authorization: `Bearer ${secretKey}` },
-          },
+      if (!reference) {
+        throw new BadRequestException(
+          'Payment reference is required for Paystack donations.',
         );
-        const tx = response.data?.data;
-        if (!tx || tx.status !== 'success') {
-          throw new BadRequestException(
-            `Donation payment verification failed: ${tx?.status ?? 'unknown'}`,
+      }
+
+      const existing = await this.projectModel.findOne({
+        'donations.paystackReference': reference,
+      });
+      if (existing) {
+        throw new ConflictException(
+          'This payment reference has already been recorded.',
+        );
+      }
+
+      const secretKey = await this.settingsService.getPaystackSecretKey();
+      const isProduction =
+        this.configService.get<string>('NODE_ENV') === 'production';
+
+      if (!secretKey) {
+        if (isProduction) {
+          throw new InternalServerErrorException(
+            'Payment verification is not configured on the server.',
           );
         }
-        if (typeof tx.amount !== 'number' || tx.amount < 10000) {
-          throw new BadRequestException('Invalid verified donation amount.');
+        this.logger.warn(
+          'PAYSTACK_SECRET_KEY not set — skipping live Paystack verification for donation in non-production mode.',
+        );
+      } else {
+        try {
+          const safeRef = encodeURIComponent(reference);
+          const response = await axios.get(
+            `https://api.paystack.co/transaction/verify/${safeRef}`,
+            {
+              headers: { Authorization: `Bearer ${secretKey}` },
+            },
+          );
+          const tx = response.data?.data;
+          if (!tx || tx.status !== 'success') {
+            throw new BadRequestException(
+              `Donation payment verification failed: ${tx?.status ?? 'unknown'}`,
+            );
+          }
+          if (typeof tx.amount !== 'number' || tx.amount < 10000) {
+            throw new BadRequestException('Invalid verified donation amount.');
+          }
+          verifiedAmountNgn = tx.amount / 100;
+        } catch (error) {
+          if (error instanceof BadRequestException) throw error;
+          this.logger.error('Failed to verify Paystack donation reference', error);
+          throw new BadRequestException('Donation payment verification failed.');
         }
-        verifiedAmountNgn = tx.amount / 100;
-      } catch (error) {
-        if (error instanceof BadRequestException) throw error;
-        this.logger.error('Failed to verify Paystack donation reference', error);
-        throw new BadRequestException('Donation payment verification failed.');
       }
     }
 
@@ -530,7 +568,8 @@ export class ProjectsService {
       donorName: dto.donorName.trim(),
       donorEmail: dto.donorEmail.trim().toLowerCase(),
       amount: verifiedAmountNgn,
-      paymentMethod: 'paystack',
+      paymentMethod,
+      paymentStatus,
       paystackReference: reference,
       note: dto.note?.trim() || '',
       anonymous: dto.anonymous ?? false,
@@ -542,12 +581,33 @@ export class ProjectsService {
       donorName: dto.donorName.trim(),
       donorEmail: dto.donorEmail.trim().toLowerCase(),
       amount: verifiedAmountNgn,
-      paymentMethod: 'paystack',
+      paymentMethod,
       paystackReference: reference,
       note: dto.note?.trim(),
     });
 
     return this.serializePublic(project);
+  }
+
+  async updateDonationStatus(
+    projectId: string,
+    donationId: string,
+    paymentStatus: 'approved' | 'pending' | 'rejected',
+  ) {
+    this.assertValidId(projectId, 'project ID');
+    this.assertValidId(donationId, 'donation ID');
+
+    const project = await this.projectModel.findById(projectId).exec();
+    if (!project) throw new NotFoundException('Project not found');
+
+    const donation = project.donations.find(
+      (d) => String(d._id) === donationId,
+    );
+    if (!donation) throw new NotFoundException('Donation not found');
+
+    donation.paymentStatus = paymentStatus;
+    await project.save();
+    return this.serializeAdmin(project);
   }
 
   async recordVerifiedDonationFromWebhook(params: {

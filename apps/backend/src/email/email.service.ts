@@ -1,6 +1,7 @@
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Resend } from 'resend';
+import nodemailer, { type Transporter } from 'nodemailer';
 
 export function escapeHtml(value: string | undefined | null): string {
   if (!value) return '';
@@ -18,6 +19,7 @@ function formatMultilineHtml(text: string): string {
 
 @Injectable()
 export class EmailService {
+  private readonly transporter: Transporter | null;
   private readonly resend: Resend | null;
   private readonly logger = new Logger(EmailService.name);
   private readonly fromAddress: string;
@@ -25,23 +27,59 @@ export class EmailService {
   private readonly adminEmail: string;
 
   constructor(private readonly configService: ConfigService) {
-    const emailEnabled =
+    const smtpHost = this.configService.get<string>('SMTP_HOST')?.trim();
+    const smtpPort =
+      Number(this.configService.get<string>('SMTP_PORT')) || 587;
+    const smtpSecure =
+      this.configService.get<string>('SMTP_SECURE')?.toLowerCase() === 'true';
+    const smtpUser = this.configService.get<string>('SMTP_USER')?.trim();
+    const smtpPass =
+      this.configService.get<string>('SMTP_PASSWORD')?.trim() ||
+      this.configService.get<string>('SMTP_PASS')?.trim();
+
+    if (smtpHost && smtpUser && smtpPass) {
+      this.transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpSecure,
+        auth: {
+          user: smtpUser,
+          pass: smtpPass,
+        },
+      });
+      this.logger.log(
+        `Email transport initialized via SMTP (${smtpHost}:${smtpPort}) as ${smtpUser}`,
+      );
+    } else {
+      this.transporter = null;
+    }
+
+    const resendEnabled =
       this.configService.get<string>('EMAIL_ENABLED') === 'true';
-    const apiKey = this.configService.get<string>('RESEND_API_KEY');
-    this.resend = emailEnabled && apiKey ? new Resend(apiKey) : null;
+    const resendApiKey = this.configService.get<string>('RESEND_API_KEY');
+    this.resend =
+      !this.transporter && resendEnabled && resendApiKey
+        ? new Resend(resendApiKey)
+        : null;
+
     this.fromAddress =
-      this.configService.get<string>('RESEND_FROM_EMAIL') ||
-      'Anchored Love <onboarding@anchoredlovecounsel.com>';
+      this.configService.get<string>('EMAIL_FROM')?.trim() ||
+      this.configService.get<string>('RESEND_FROM_EMAIL')?.trim() ||
+      (smtpUser
+        ? `Anchored Love <${smtpUser}>`
+        : 'Anchored Love <onboarding@anchoredlovecounsel.com>');
+
     this.newsletterFromAddress =
-      this.configService.get<string>('RESEND_NEWSLETTER_FROM') ||
+      this.configService.get<string>('RESEND_NEWSLETTER_FROM')?.trim() ||
       this.fromAddress;
+
     this.adminEmail =
-      this.configService.get<string>('ADMIN_EMAIL') ||
+      this.configService.get<string>('ADMIN_EMAIL')?.trim() ||
       'anchoredlovecounsel@gmail.com';
   }
 
   isConfigured(): boolean {
-    return this.resend !== null;
+    return this.transporter !== null || this.resend !== null;
   }
 
   private wrapTemplate(title: string, bodyHtml: string): string {
@@ -63,6 +101,45 @@ export class EmailService {
     `;
   }
 
+  private async dispatch(params: {
+    from?: string;
+    to: string;
+    subject: string;
+    html: string;
+    replyTo?: string;
+  }): Promise<{ id: string | null }> {
+    const from = params.from || this.fromAddress;
+
+    if (this.transporter) {
+      const info = await this.transporter.sendMail({
+        from,
+        to: params.to,
+        subject: params.subject,
+        html: params.html,
+        ...(params.replyTo ? { replyTo: params.replyTo } : {}),
+      });
+      return { id: info.messageId ?? null };
+    }
+
+    if (this.resend) {
+      const result = await this.resend.emails.send({
+        from,
+        to: params.to,
+        subject: params.subject,
+        html: params.html,
+        ...(params.replyTo ? { replyTo: params.replyTo } : {}),
+      });
+      if (result.error) {
+        throw new Error(result.error.message);
+      }
+      return { id: result.data?.id ?? null };
+    }
+
+    throw new BadRequestException(
+      'Email provider is not configured (set SMTP_HOST/SMTP_USER/SMTP_PASSWORD in backend .env).',
+    );
+  }
+
   private async sendSafe(params: {
     from?: string;
     to: string;
@@ -70,28 +147,15 @@ export class EmailService {
     html: string;
     replyTo?: string;
   }): Promise<boolean> {
-    if (!this.resend) {
+    if (!this.isConfigured()) {
       this.logger.warn(
-        `RESEND_API_KEY not configured; skipping email "${params.subject}" to ${params.to}`,
+        `Email transport not configured; skipping "${params.subject}" to ${params.to}`,
       );
       return false;
     }
 
     try {
-      const result = await this.resend.emails.send({
-        from: params.from || this.fromAddress,
-        to: params.to,
-        subject: params.subject,
-        html: params.html,
-        ...(params.replyTo ? { replyTo: params.replyTo } : {}),
-      });
-
-      if (result.error) {
-        this.logger.error(
-          `Resend rejected email "${params.subject}" to ${params.to}: ${result.error.message}`,
-        );
-        return false;
-      }
+      await this.dispatch(params);
       return true;
     } catch (error) {
       this.logger.error(
@@ -161,6 +225,9 @@ export class EmailService {
       preferredTime?: string;
       needs?: string;
       paystackReference: string;
+      paymentMethod?: string;
+      paymentStatus?: string;
+      transferNote?: string;
       amountPaid: number;
     },
   ): Promise<void> {
@@ -174,24 +241,33 @@ export class EmailService {
     );
     const safeRef = escapeHtml(booking.paystackReference);
     const formattedAmount = `₦${Number(booking.amountPaid || 0).toLocaleString()}`;
+    const isPendingTransfer = booking.paymentStatus === 'pending';
 
     await Promise.allSettled([
       this.sendSafe({
         to: contact.email,
-        subject: 'Session Confirmed — Welcome to Anchored Love',
+        subject: isPendingTransfer
+          ? 'Booking Received — Verifying Your Bank Transfer — Anchored Love'
+          : 'Session Confirmed — Welcome to Anchored Love',
         html: this.wrapTemplate(
-          'Your Session Is Confirmed',
+          isPendingTransfer
+            ? 'Booking & Transfer Notice Received'
+            : 'Your Session Is Confirmed',
           `
             <p>Hi ${safeName},</p>
-            <p>Thank you for booking with Anchored Love. Your payment has been verified and your booking is confirmed.</p>
+            <p>${
+              isPendingTransfer
+                ? 'Thank you for booking with Anchored Love. We have received your bank transfer notice and our team will verify and approve your payment shortly.'
+                : 'Thank you for booking with Anchored Love. Your payment has been verified and your booking is confirmed.'
+            }</p>
             <table style="width:100%; border-collapse: collapse; margin: 16px 0; background: #faf7f4; border-radius: 10px;">
               <tr><td style="padding: 10px 14px; color: #7b6a6c;">Service</td><td style="padding: 10px 14px;"><strong>${safeService}</strong></td></tr>
               <tr><td style="padding: 10px 14px; color: #7b6a6c;">Format</td><td style="padding: 10px 14px;">${safeSessionType}</td></tr>
               <tr><td style="padding: 10px 14px; color: #7b6a6c;">Preferred Schedule</td><td style="padding: 10px 14px;">${safeSchedule}</td></tr>
-              <tr><td style="padding: 10px 14px; color: #7b6a6c;">Amount Paid</td><td style="padding: 10px 14px;"><strong>${formattedAmount}</strong></td></tr>
-              <tr><td style="padding: 10px 14px; color: #7b6a6c;">Payment Ref</td><td style="padding: 10px 14px; font-family: monospace;">${safeRef}</td></tr>
+              <tr><td style="padding: 10px 14px; color: #7b6a6c;">Amount</td><td style="padding: 10px 14px;"><strong>${formattedAmount}</strong></td></tr>
+              <tr><td style="padding: 10px 14px; color: #7b6a6c;">Reference</td><td style="padding: 10px 14px; font-family: monospace;">${safeRef}</td></tr>
             </table>
-            <p>We will reach out shortly with your welcome package and exact meeting link.</p>
+            <p>We will reach out shortly with your welcome package and meeting link.</p>
             <p>Warmly,<br/><strong>The Anchored Love Team</strong></p>
           `,
         ),
@@ -199,11 +275,19 @@ export class EmailService {
       this.sendSafe({
         to: this.adminEmail,
         replyTo: contact.email,
-        subject: `New Paid Booking: ${contact.name} — ${booking.service} (${formattedAmount})`,
+        subject: isPendingTransfer
+          ? `Pending Bank Transfer Booking: ${contact.name} — ${booking.service} (${formattedAmount})`
+          : `New Paid Booking: ${contact.name} — ${booking.service} (${formattedAmount})`,
         html: this.wrapTemplate(
-          'New Paid Client Booking',
+          isPendingTransfer
+            ? 'Pending Bank Transfer — Action Needed'
+            : 'New Paid Client Booking',
           `
-            <p>A new counseling session has been booked and paid for:</p>
+            <p>${
+              isPendingTransfer
+                ? 'A client submitted a bank transfer booking awaiting your verification in the Admin Dashboard:'
+                : 'A new counseling session has been booked and paid for:'
+            }</p>
             <table style="width:100%; border-collapse: collapse; margin: 16px 0;">
               <tr><td style="padding: 6px 0; color: #7b6a6c; width: 140px;">Client</td><td style="padding: 6px 0;"><strong>${safeName}</strong></td></tr>
               <tr><td style="padding: 6px 0; color: #7b6a6c;">Email</td><td style="padding: 6px 0;">${escapeHtml(contact.email)}</td></tr>
@@ -211,8 +295,9 @@ export class EmailService {
               <tr><td style="padding: 6px 0; color: #7b6a6c;">Service</td><td style="padding: 6px 0;"><strong>${safeService}</strong></td></tr>
               <tr><td style="padding: 6px 0; color: #7b6a6c;">Format</td><td style="padding: 6px 0;">${safeSessionType}</td></tr>
               <tr><td style="padding: 6px 0; color: #7b6a6c;">Preferred Schedule</td><td style="padding: 6px 0;">${safeSchedule}</td></tr>
-              <tr><td style="padding: 6px 0; color: #7b6a6c;">Amount Verified</td><td style="padding: 6px 0;"><strong>${formattedAmount}</strong></td></tr>
-              <tr><td style="padding: 6px 0; color: #7b6a6c;">Paystack Ref</td><td style="padding: 6px 0; font-family: monospace;">${safeRef}</td></tr>
+              <tr><td style="padding: 6px 0; color: #7b6a6c;">Amount</td><td style="padding: 6px 0;"><strong>${formattedAmount}</strong></td></tr>
+              <tr><td style="padding: 6px 0; color: #7b6a6c;">Reference</td><td style="padding: 6px 0; font-family: monospace;">${safeRef}</td></tr>
+              ${booking.transferNote ? `<tr><td style="padding: 6px 0; color: #7b6a6c;">Transfer Note</td><td style="padding: 6px 0;">${escapeHtml(booking.transferNote)}</td></tr>` : ''}
             </table>
             ${
               booking.needs
@@ -226,6 +311,36 @@ export class EmailService {
         ),
       }),
     ]);
+  }
+
+  async sendPaymentApprovedEmail(
+    contact: { name: string; email: string },
+    booking: {
+      service: string;
+      preferredDate?: string;
+      preferredTime?: string;
+      paystackReference: string;
+      amountPaid: number;
+    },
+  ): Promise<void> {
+    const safeName = escapeHtml(contact.name || 'Friend');
+    const safeService = escapeHtml(booking.service);
+    const formattedAmount = `₦${Number(booking.amountPaid || 0).toLocaleString()}`;
+    const safeRef = escapeHtml(booking.paystackReference);
+
+    await this.sendSafe({
+      to: contact.email,
+      subject: 'Payment Approved — Your Session Is Confirmed — Anchored Love',
+      html: this.wrapTemplate(
+        'Payment Verified & Session Confirmed',
+        `
+          <p>Hi ${safeName},</p>
+          <p>Great news! Your bank transfer of <strong>${formattedAmount}</strong> for <strong>${safeService}</strong> (Ref: <code>${safeRef}</code>) has been verified and approved.</p>
+          <p>Your counseling session is officially confirmed. We will follow up with your welcome package and meeting link shortly.</p>
+          <p>Warmly,<br/><strong>The Anchored Love Team</strong></p>
+        `,
+      ),
+    });
   }
 
   async sendNewsletterEmails(email: string): Promise<void> {
@@ -308,7 +423,7 @@ export class EmailService {
               <p>Hi ${safeDonor},</p>
               <p>Thank you so much for your generous donation of <strong>${formattedAmount}</strong> toward <strong>${safeProject}</strong>.</p>
               <p>Your support directly helps strengthen hearts and restore homes through this initiative.</p>
-              ${params.paystackReference ? `<p style="font-size: 13px; color: #7b6a6c;">Payment Reference: <code>${safeRef}</code></p>` : ''}
+              ${params.paystackReference ? `<p style="font-size: 13px; color: #7b6a6c;">Reference: <code>${safeRef}</code></p>` : ''}
               <p>With gratitude,<br/><strong>The Anchored Love Team</strong></p>
             `,
           ),
@@ -325,9 +440,9 @@ export class EmailService {
     subject: string;
     message: string;
   }): Promise<{ id: string | null }> {
-    if (!this.resend) {
+    if (!this.isConfigured()) {
       throw new BadRequestException(
-        'Email service is not configured (missing RESEND_API_KEY).',
+        'Email service is not configured. Add SMTP_HOST, SMTP_USER, and SMTP_PASSWORD to backend .env.',
       );
     }
 
@@ -335,30 +450,25 @@ export class EmailService {
       ? `<p>Hi ${escapeHtml(params.recipientName)},</p>`
       : '';
 
-    const result = await this.resend.emails.send({
-      from: this.fromAddress,
-      to: params.to,
-      replyTo: this.adminEmail,
-      subject: params.subject,
-      html: this.wrapTemplate(
-        params.subject,
-        `
-          ${greeting}
-          <div>${formatMultilineHtml(params.message)}</div>
-          <p style="margin-top: 24px;">Warmly,<br/><strong>The Anchored Love Team</strong></p>
-        `,
-      ),
-    });
-
-    if (result.error) {
-      this.logger.error(
-        `Failed to send direct email to ${params.to}: ${result.error.message}`,
-      );
+    try {
+      return await this.dispatch({
+        to: params.to,
+        replyTo: this.adminEmail,
+        subject: params.subject,
+        html: this.wrapTemplate(
+          params.subject,
+          `
+            ${greeting}
+            <div>${formatMultilineHtml(params.message)}</div>
+            <p style="margin-top: 24px;">Warmly,<br/><strong>The Anchored Love Team</strong></p>
+          `,
+        ),
+      });
+    } catch (error: any) {
+      this.logger.error(`Failed to send direct email to ${params.to}`, error);
       throw new BadRequestException(
-        `Failed to send email: ${result.error.message}`,
+        `Failed to send email: ${error?.message || 'SMTP delivery error'}`,
       );
     }
-
-    return { id: result.data?.id ?? null };
   }
 }

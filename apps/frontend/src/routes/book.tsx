@@ -8,6 +8,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
+import {
+  BankTransferModal,
+  FALLBACK_BANK_DETAILS,
+  type BankDetails,
+} from "@/components/site/BankTransferModal";
 
 
 const DEFAULT_EXCHANGE_RATE = 1500;
@@ -44,6 +49,10 @@ type BookFormValues = z.infer<typeof bookSchema>;
 
 export default function Book() {
   const [sent, setSent] = useState(false);
+  const [sentViaBankTransfer, setSentViaBankTransfer] = useState(false);
+  const [pendingBookingData, setPendingBookingData] =
+    useState<BookFormValues | null>(null);
+  const [submittingTransfer, setSubmittingTransfer] = useState(false);
   const [searchParams] = useSearchParams();
   const initialServiceParam = searchParams.get("service") || "";
   const matchedInitialService =
@@ -52,6 +61,8 @@ export default function Book() {
       : "";
 
   const { data: publicSettings } = useQuery<{
+    paymentMode: "bank_transfer" | "paystack";
+    bankDetails: BankDetails;
     paystackPublicKey: string;
     usdToNgnRate: number;
     paystackConfigured: boolean;
@@ -61,6 +72,8 @@ export default function Book() {
     staleTime: 60_000,
   });
 
+  const paymentMode = publicSettings?.paymentMode || "bank_transfer";
+  const bankDetails = publicSettings?.bankDetails || FALLBACK_BANK_DETAILS;
   const exchangeRate = publicSettings?.usdToNgnRate || DEFAULT_EXCHANGE_RATE;
   const activePaystackPublicKey =
     publicSettings?.paystackPublicKey ||
@@ -118,6 +131,11 @@ export default function Book() {
   const initializePayment = usePaystackPayment(config);
 
   const onSubmit = async (data: BookFormValues) => {
+    if (paymentMode === "bank_transfer") {
+      setPendingBookingData(data);
+      return;
+    }
+
     if (!activePaystackPublicKey) {
       toast.error(
         "Online payments are not configured yet. Please contact us directly to schedule your session.",
@@ -133,9 +151,11 @@ export default function Book() {
             ...rest,
             preferredDate: date || undefined,
             preferredTime: time || undefined,
+            paymentMethod: "paystack",
             paystackReference: reference.reference,
             amountPaid: amountInNgn,
           });
+          setSentViaBankTransfer(false);
           setSent(true);
           toast.success("Payment successful! Your session is booked.");
         } catch (error) {
@@ -144,6 +164,30 @@ export default function Book() {
       },
       onClose: () => toast.info("Payment modal closed")
     });
+  };
+
+  const handleConfirmBankTransfer = async (transferNote: string) => {
+    if (!pendingBookingData) return;
+    setSubmittingTransfer(true);
+    try {
+      const { date, time, ...rest } = pendingBookingData;
+      await api.post("/crm/clients", {
+        ...rest,
+        preferredDate: date || undefined,
+        preferredTime: time || undefined,
+        paymentMethod: "bank_transfer",
+        transferNote: transferNote || undefined,
+        amountPaid: amountInNgn,
+      });
+      setPendingBookingData(null);
+      setSentViaBankTransfer(true);
+      setSent(true);
+      toast.success("Transfer submitted! We will verify and confirm your session shortly.");
+    } catch {
+      toast.error("Could not submit booking. Please try again.");
+    } finally {
+      setSubmittingTransfer(false);
+    }
   };
   return (
     <>
@@ -162,7 +206,11 @@ export default function Book() {
           <div className="lg:col-span-3 rounded-3xl bg-maroon/5 border border-maroon/20 p-12 text-center flex flex-col items-center justify-center">
             <div className="h-16 w-16 rounded-full bg-maroon text-cream flex items-center justify-center text-2xl mb-6"><Check className="h-8 w-8" /></div>
             <h2 className="font-display text-4xl text-maroon">Thank You!</h2>
-            <p className="mt-4 text-foreground/80 text-lg">Your payment was successful and your session is confirmed. We will reach out to you shortly.</p>
+            <p className="mt-4 text-foreground/80 text-lg max-w-md">
+              {sentViaBankTransfer
+                ? "Your booking and bank transfer notice have been received. Our team will verify your transfer and confirm your session shortly."
+                : "Your payment was successful and your session is confirmed. We will reach out to you shortly."}
+            </p>
           </div>
         ) : (
           <form onSubmit={handleSubmit(onSubmit)} className="lg:col-span-3 rounded-3xl bg-card border border-border/60 p-8 lg:p-10">
@@ -246,6 +294,17 @@ export default function Book() {
           </div>
         </aside>
       </section>
+
+      <BankTransferModal
+        open={pendingBookingData !== null}
+        title="Complete Payment via Transfer"
+        subtitle={pendingBookingData?.service}
+        amountNgn={amountInNgn}
+        bankDetails={bankDetails}
+        submitting={submittingTransfer}
+        onClose={() => setPendingBookingData(null)}
+        onConfirm={handleConfirmBankTransfer}
+      />
     </>
   );
 }
