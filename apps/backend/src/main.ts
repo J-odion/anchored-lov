@@ -9,15 +9,22 @@ async function bootstrap() {
   // Security Headers
   app.use(helmet());
 
-  // Secure CORS (configurable via CORS_ORIGIN comma-separated env var)
-  const configuredOrigins = process.env.CORS_ORIGIN
+  // Secure CORS (always allows production domains + optional CORS_ORIGIN env additions)
+  const defaultOrigins = [
+    'http://localhost:5173',
+    'https://anchoredlovecounsel.com',
+    'https://www.anchoredlovecounsel.com',
+    'https://anchoredlovecounsel.vercel.app',
+  ];
+  const envOrigins = process.env.CORS_ORIGIN
     ? process.env.CORS_ORIGIN.split(',')
         .map((o) => o.trim())
         .filter(Boolean)
-    : ['http://localhost:5173', 'https://anchoredlovecounsel.com'];
+    : [];
+  const allowedOrigins = Array.from(new Set([...defaultOrigins, ...envOrigins]));
 
   app.enableCors({
-    origin: configuredOrigins,
+    origin: allowedOrigins,
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
     credentials: true,
   });
