@@ -1,7 +1,10 @@
 import axios from "axios";
 
 export const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:3001";
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD
+    ? "https://anchored-lov.onrender.com"
+    : "http://localhost:3001");
 
 const ADMIN_TOKEN_STORAGE_KEY = "anchored_love_admin_token";
 
