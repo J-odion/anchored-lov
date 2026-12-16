@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { usePaystackPayment } from "react-paystack";
 import { Check, Loader2 } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -8,7 +10,7 @@ import { api } from "@/lib/api";
 import { toast } from "sonner";
 
 
-const EXCHANGE_RATE = 1500; // Assuming 1500 NGN per USD
+const DEFAULT_EXCHANGE_RATE = 1500;
 
 const servicePrices: Record<string, { display: string, amount: number }> = {
   "Individual Counseling": { display: "$50", amount: 50 },
@@ -42,10 +44,33 @@ type BookFormValues = z.infer<typeof bookSchema>;
 
 export default function Book() {
   const [sent, setSent] = useState(false);
+  const [searchParams] = useSearchParams();
+  const initialServiceParam = searchParams.get("service") || "";
+  const matchedInitialService =
+    initialServiceParam && servicePrices[initialServiceParam]
+      ? initialServiceParam
+      : "";
+
+  const { data: publicSettings } = useQuery<{
+    paystackPublicKey: string;
+    usdToNgnRate: number;
+    paystackConfigured: boolean;
+  }>({
+    queryKey: ["public", "settings"],
+    queryFn: async () => (await api.get("/settings/public")).data,
+    staleTime: 60_000,
+  });
+
+  const exchangeRate = publicSettings?.usdToNgnRate || DEFAULT_EXCHANGE_RATE;
+  const activePaystackPublicKey =
+    publicSettings?.paystackPublicKey ||
+    import.meta.env.VITE_PAYSTACK_PUBLIC_KEY ||
+    "";
 
   const { register, handleSubmit, watch, formState: { errors, isSubmitting } } = useForm<BookFormValues>({
     resolver: zodResolver(bookSchema),
     defaultValues: {
+      service: matchedInitialService,
       sessionType: "Online (Zoom/Google Meet)"
     }
   });
@@ -53,19 +78,36 @@ export default function Book() {
   const selectedServiceName = watch("service");
   const selectedEmail = watch("email");
   const selectedName = watch("name");
+  const selectedPhone = watch("phone");
+  const selectedLocation = watch("location");
+  const selectedSessionType = watch("sessionType");
+  const selectedDate = watch("date");
+  const selectedTime = watch("time");
+  const selectedNeeds = watch("needs");
 
   const selectedService = servicePrices[selectedServiceName as string];
   const displayPrice = selectedService ? selectedService.display : "";
-  // amount in kobo (USD amount * Exchange Rate * 100)
-  const amountInKobo = selectedService ? selectedService.amount * EXCHANGE_RATE * 100 : 50 * EXCHANGE_RATE * 100;
+  const amountInNgn = selectedService
+    ? selectedService.amount * exchangeRate
+    : 50 * exchangeRate;
+  const amountInKobo = Math.round(amountInNgn * 100);
 
   const config = {
-    reference: new Date().getTime().toString(),
+    reference: `book_${Date.now()}`,
     email: selectedEmail || "guest@example.com",
     amount: amountInKobo,
     currency: "NGN",
-    publicKey: import.meta.env.VITE_PAYSTACK_PUBLIC_KEY || "",
+    publicKey: activePaystackPublicKey,
     metadata: {
+      flow: "booking",
+      clientName: selectedName || "Guest",
+      phone: selectedPhone || "",
+      location: selectedLocation || "",
+      service: selectedServiceName || "",
+      sessionType: selectedSessionType || "Online (Zoom/Google Meet)",
+      preferredDate: selectedDate || "",
+      preferredTime: selectedTime || "",
+      needs: selectedNeeds || "",
       custom_fields: [
         { display_name: "Name", variable_name: "name", value: selectedName || "Guest" },
         { display_name: "Service", variable_name: "service", value: selectedServiceName || "Unknown" }
@@ -76,6 +118,13 @@ export default function Book() {
   const initializePayment = usePaystackPayment(config);
 
   const onSubmit = async (data: BookFormValues) => {
+    if (!activePaystackPublicKey) {
+      toast.error(
+        "Online payments are not configured yet. Please contact us directly to schedule your session.",
+      );
+      return;
+    }
+
     initializePayment({
       onSuccess: async (reference: any) => {
         try {
@@ -85,7 +134,7 @@ export default function Book() {
             preferredDate: date || undefined,
             preferredTime: time || undefined,
             paystackReference: reference.reference,
-            amountPaid: amountInKobo / 100,
+            amountPaid: amountInNgn,
           });
           setSent(true);
           toast.success("Payment successful! Your session is booked.");
@@ -161,7 +210,9 @@ export default function Book() {
 
           <button disabled={isSubmitting || sent} className="mt-7 flex items-center justify-center gap-2 rounded-full bg-maroon text-primary-foreground px-7 py-3.5 font-medium hover:bg-maroon/90 w-full sm:w-auto disabled:opacity-70">
             {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            {sent ? "Request received ✓ — we'll be in touch" : `Continue to consultation ${displayPrice ? `(${displayPrice})` : ""}`}
+            {sent
+              ? "Request received ✓ — we'll be in touch"
+              : `Continue to consultation ${displayPrice ? `(${displayPrice} · ₦${amountInNgn.toLocaleString()})` : ""}`}
           </button>
           </form>
         )}

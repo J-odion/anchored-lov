@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import {
@@ -467,11 +467,21 @@ function ProjectDetailWorkspace({
   onBack: () => void;
   onUpdated: () => void;
 }) {
-  // Editable overview fields
+  // Editable overview fields (synced when project updates from backend)
   const [name, setName] = useState(project.name);
   const [proposedDate, setProposedDate] = useState(project.proposedDate);
   const [description, setDescription] = useState(project.description);
   const [budgetAmount, setBudgetAmount] = useState(String(project.budgetAmount));
+
+  useEffect(() => {
+    setName(project.name);
+    setProposedDate(project.proposedDate);
+    setDescription(project.description);
+    setBudgetAmount(String(project.budgetAmount));
+    setReviewText(project.completionReview || "");
+    setReasonText(project.statusReason || "");
+    setNewProposedDate(project.postponedToDate || "");
+  }, [project]);
 
   // Single-goal creation state
   const [goalTitle, setGoalTitle] = useState("");
@@ -541,6 +551,18 @@ function ProjectDetailWorkspace({
     },
     onError: (err: any) =>
       toast.error(getApiError(err, "Failed to update project status")),
+  });
+
+  const deleteProjectMutation = useMutation({
+    mutationFn: async () =>
+      (await adminApi.delete(`/projects/${project._id}`)).data,
+    onSuccess: () => {
+      onUpdated();
+      toast.success("Project deleted");
+      onBack();
+    },
+    onError: (err: any) =>
+      toast.error(getApiError(err, "Failed to delete project")),
   });
 
   const addGoalMutation = useMutation({
@@ -760,6 +782,25 @@ function ProjectDetailWorkspace({
             >
               <XCircle className="h-3.5 w-3.5" />
               Cancel Project
+            </button>
+          )}
+          {(project.status === "draft" || project.status === "canceled") && (
+            <button
+              type="button"
+              disabled={deleteProjectMutation.isPending}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `Permanently delete "${project.name}"? This cannot be undone.`,
+                  )
+                ) {
+                  deleteProjectMutation.mutate();
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-card text-red-600 px-4 py-2 text-xs font-medium hover:bg-red-50 transition"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
             </button>
           )}
         </div>

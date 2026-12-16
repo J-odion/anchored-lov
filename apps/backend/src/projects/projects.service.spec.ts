@@ -7,6 +7,7 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { ProjectsService, computeCashFlow } from './projects.service.js';
 import { Project } from './schemas/project.schema.js';
 import { EmailService } from '../email/email.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 
 describe('ProjectsService', () => {
   let service: ProjectsService;
@@ -24,6 +25,9 @@ describe('ProjectsService', () => {
   const mockEmailService = {
     sendDonationEmails: vi.fn().mockResolvedValue(undefined),
   };
+  const mockSettingsService = {
+    getPaystackSecretKey: vi.fn().mockResolvedValue(null),
+  };
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -33,6 +37,7 @@ describe('ProjectsService', () => {
         { provide: getModelToken(Project.name), useValue: mockProjectModel },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: EmailService, useValue: mockEmailService },
+        { provide: SettingsService, useValue: mockSettingsService },
       ],
     }).compile();
 

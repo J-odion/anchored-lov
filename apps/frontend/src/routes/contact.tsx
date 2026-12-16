@@ -19,7 +19,7 @@ type ContactFormValues = z.infer<typeof contactSchema>;
 export default function Contact() {
   const [sent, setSent] = useState(false);
   
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<ContactFormValues>({
+  const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<ContactFormValues>({
     resolver: zodResolver(contactSchema),
   });
 
@@ -27,6 +27,7 @@ export default function Contact() {
     try {
       await api.post("/crm/leads", data);
       setSent(true);
+      reset();
       toast.success("Message sent successfully!");
     } catch (error) {
       toast.error("Failed to send message. Please try again.");
@@ -75,10 +76,21 @@ export default function Contact() {
               <Field label="Message" as="textarea" register={register("message")} placeholder="Tell us about your needs…" />
             </div>
           </div>
-          <button disabled={isSubmitting || sent} className="mt-7 flex items-center justify-center gap-2 rounded-full bg-maroon text-primary-foreground px-7 py-3 font-medium hover:bg-maroon/90 disabled:opacity-70">
-            {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            {sent ? "Message sent ✓" : "Send message"}
-          </button>
+          <div className="mt-7 flex flex-wrap items-center gap-3">
+            <button disabled={isSubmitting || sent} className="flex items-center justify-center gap-2 rounded-full bg-maroon text-primary-foreground px-7 py-3 font-medium hover:bg-maroon/90 disabled:opacity-70">
+              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              {sent ? "Message sent ✓" : "Send message"}
+            </button>
+            {sent && (
+              <button
+                type="button"
+                onClick={() => setSent(false)}
+                className="rounded-full border border-maroon/30 px-5 py-3 text-sm font-medium text-maroon hover:bg-maroon/5 transition"
+              >
+                Send another message
+              </button>
+            )}
+          </div>
         </form>
 
         <aside className="lg:col-span-2 space-y-5">

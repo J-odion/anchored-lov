@@ -13,6 +13,7 @@ import { ProjectsController } from '../src/projects/projects.controller.js';
 import { ProjectsService } from '../src/projects/projects.service.js';
 import { Project } from '../src/projects/schemas/project.schema.js';
 import { EmailService } from '../src/email/email.service.js';
+import { SettingsService } from '../src/settings/settings.service.js';
 
 describe('End-to-End Admin Auth & Projects Lifecycle (HTTP)', () => {
   let app: INestApplication;
@@ -150,6 +151,12 @@ describe('End-to-End Admin Auth & Projects Lifecycle (HTTP)', () => {
           provide: EmailService,
           useValue: {
             sendDonationEmails: vi.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
+          provide: SettingsService,
+          useValue: {
+            getPaystackSecretKey: vi.fn().mockResolvedValue(null),
           },
         },
       ],

@@ -16,8 +16,8 @@ const avatars = [
 const services = [
   { icon: "💙", title: "Individual Counseling", price: "$50", desc: "Confidential support for stress, grief, anxiety, trauma and spiritual growth." },
   { icon: "💍", title: "Premarital Counseling", price: "$30", desc: "Biblical and practical guidance to prepare couples for a strong marriage." },
-  { icon: "❤️", title: "Marriage & Couples", price: "$100", desc: "Restore communication, rebuild trust and strengthen intimacy with Christ at the center." },
-  { icon: "👨‍👩‍👧", title: "Family Life", price: "$150", desc: "Support for parents, children and blended families to foster unity and peace." },
+  { icon: "❤️", title: "Marriage & Couples", bookingKey: "Marriage & Couples Counseling", price: "$100", desc: "Restore communication, rebuild trust and strengthen intimacy with Christ at the center." },
+  { icon: "👨‍👩‍👧", title: "Family Life", bookingKey: "Family Life Counseling", price: "$150", desc: "Support for parents, children and blended families to foster unity and peace." },
   { icon: "🌱", title: "Faith & Life Coaching", price: "Custom", desc: "Walk in purpose, align goals with God's plan and live your divine calling." },
   { icon: "💻", title: "Online Counseling", price: "Flexible", desc: "Safe, confidential virtual sessions via Zoom or Google Meet, worldwide." },
 ];
@@ -123,7 +123,7 @@ export default function Home() {
               <p className="mt-3 text-sm text-muted-foreground leading-relaxed">{s.desc}</p>
               <div className="mt-6 pt-5 border-t border-border/60 flex items-center justify-between">
                 <span className="text-maroon font-semibold">{s.price}<span className="text-xs text-muted-foreground font-normal">/session</span></span>
-                <Link to="/book" className="text-xs uppercase tracking-wider text-ember font-medium opacity-0 group-hover:opacity-100 transition">Book →</Link>
+                <Link to={`/book?service=${encodeURIComponent((s as any).bookingKey || s.title)}`} className="text-xs uppercase tracking-wider text-ember font-medium opacity-0 group-hover:opacity-100 transition">Book →</Link>
               </div>
             </motion.div>
           ))}

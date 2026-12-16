@@ -1,0 +1,354 @@
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  CheckCircle2,
+  CreditCard,
+  KeyRound,
+  Loader2,
+  RotateCcw,
+  ShieldCheck,
+  Zap,
+} from "lucide-react";
+import { toast } from "sonner";
+import { API_BASE_URL, adminApi } from "@/lib/api";
+
+interface AdminPaymentSettings {
+  paystackPublicKey: string;
+  paystackSecretKeyConfigured: boolean;
+  paystackSecretKeyMasked: string | null;
+  paystackMode: "live" | "test" | "unconfigured";
+  source: "database" | "env" | "none";
+  usdToNgnRate: number;
+  updatedAt: string | null;
+}
+
+function getErr(err: any, fallback: string) {
+  const msg = err?.response?.data?.message;
+  if (Array.isArray(msg)) return msg.join(", ");
+  return msg || fallback;
+}
+
+export function SettingsManager() {
+  const queryClient = useQueryClient();
+
+  const { data: settings, isLoading } = useQuery<AdminPaymentSettings>({
+    queryKey: ["admin", "settings"],
+    queryFn: async () => (await adminApi.get("/settings/admin")).data,
+  });
+
+  const [publicKey, setPublicKey] = useState("");
+  const [secretKey, setSecretKey] = useState("");
+  const [usdRate, setUsdRate] = useState("1500");
+
+  // Password change state
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
+  useEffect(() => {
+    if (settings) {
+      setPublicKey(settings.paystackPublicKey || "");
+      setUsdRate(String(settings.usdToNgnRate || 1500));
+    }
+  }, [settings]);
+
+  const savePaymentMutation = useMutation({
+    mutationFn: async (payload: {
+      paystackPublicKey?: string;
+      paystackSecretKey?: string;
+      usdToNgnRate?: number;
+      clearPaystackOverrides?: boolean;
+    }) => (await adminApi.patch("/settings/payment", payload)).data,
+    onSuccess: () => {
+      setSecretKey("");
+      queryClient.invalidateQueries({ queryKey: ["admin", "settings"] });
+      queryClient.invalidateQueries({ queryKey: ["public", "settings"] });
+      toast.success("Payment settings saved securely");
+    },
+    onError: (err: any) =>
+      toast.error(getErr(err, "Failed to save payment settings")),
+  });
+
+  const testPaystackMutation = useMutation({
+    mutationFn: async () => (await adminApi.post("/settings/payment/test")).data,
+    onSuccess: (res) => {
+      toast.success(
+        `${res.message} (${String(res.mode || "").toUpperCase()} mode)`,
+      );
+    },
+    onError: (err: any) =>
+      toast.error(getErr(err, "Paystack connection test failed")),
+  });
+
+  const changePasswordMutation = useMutation({
+    mutationFn: async () =>
+      (
+        await adminApi.post("/auth/change-password", {
+          currentPassword,
+          newPassword,
+        })
+      ).data,
+    onSuccess: () => {
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      toast.success("Admin password updated successfully");
+    },
+    onError: (err: any) =>
+      toast.error(getErr(err, "Failed to update password")),
+  });
+
+  const handleSavePayment = (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload: {
+      paystackPublicKey?: string;
+      paystackSecretKey?: string;
+      usdToNgnRate?: number;
+    } = {
+      usdToNgnRate: Number(usdRate) || 1500,
+    };
+    if (publicKey.trim()) payload.paystackPublicKey = publicKey.trim();
+    if (secretKey.trim()) payload.paystackSecretKey = secretKey.trim();
+    savePaymentMutation.mutate(payload);
+  };
+
+  const handleChangePassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 8) {
+      toast.error("New password must be at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("New passwords do not match.");
+      return;
+    }
+    changePasswordMutation.mutate();
+  };
+
+  const webhookUrl = `${API_BASE_URL.replace(/\/$/, "")}/webhooks/paystack`;
+
+  return (
+    <div className="grid lg:grid-cols-12 gap-6">
+      {/* Paystack Configuration */}
+      <div className="lg:col-span-7 rounded-3xl bg-card border border-border/60 p-6 sm:p-8 shadow-soft space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-maroon/10 text-maroon">
+              <CreditCard className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-2xl text-maroon">
+                Paystack Payment Configuration
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Configure your live or test Paystack keys internally. Secret keys are encrypted at rest with AES-256-GCM.
+              </p>
+            </div>
+          </div>
+
+          {settings && (
+            <div className="flex items-center gap-2">
+              <span
+                className={`px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wide ${
+                  settings.paystackMode === "live"
+                    ? "bg-emerald-100 text-emerald-800"
+                    : settings.paystackMode === "test"
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-red-100 text-red-700"
+                }`}
+              >
+                {settings.paystackMode}
+              </span>
+              <span className="px-3 py-1 rounded-full text-[11px] font-medium bg-cream border border-border/60 text-muted-foreground uppercase">
+                Source: {settings.source}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {isLoading ? (
+          <div className="py-10 flex items-center justify-center gap-2 text-muted-foreground text-sm">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading settings...
+          </div>
+        ) : (
+          <form onSubmit={handleSavePayment} className="space-y-4">
+            <label className="block">
+              <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+                Paystack Public Key
+              </span>
+              <input
+                type="text"
+                value={publicKey}
+                onChange={(e) => setPublicKey(e.target.value)}
+                placeholder="pk_live_... or pk_test_..."
+                className="mt-1.5 w-full rounded-xl border border-input bg-cream px-4 py-2.5 text-sm font-mono focus:border-maroon focus:outline-none"
+              />
+            </label>
+
+            <label className="block">
+              <div className="flex items-center justify-between">
+                <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+                  Paystack Secret Key
+                </span>
+                {settings?.paystackSecretKeyConfigured && (
+                  <span className="text-[11px] text-emerald-700 font-mono flex items-center gap-1">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Active: {settings.paystackSecretKeyMasked}
+                  </span>
+                )}
+              </div>
+              <input
+                type="password"
+                value={secretKey}
+                onChange={(e) => setSecretKey(e.target.value)}
+                placeholder="Leave blank to keep existing key, or enter sk_live_... / sk_test_..."
+                className="mt-1.5 w-full rounded-xl border border-input bg-cream px-4 py-2.5 text-sm font-mono focus:border-maroon focus:outline-none"
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+                USD → NGN Exchange Rate (₦ per $1)
+              </span>
+              <input
+                type="number"
+                min={100}
+                value={usdRate}
+                onChange={(e) => setUsdRate(e.target.value)}
+                className="mt-1.5 w-full sm:w-56 rounded-xl border border-input bg-cream px-4 py-2.5 text-sm focus:border-maroon focus:outline-none"
+              />
+              <span className="block text-xs text-muted-foreground mt-1">
+                Used to convert USD counseling prices into NGN at Paystack checkout.
+              </span>
+            </label>
+
+            <div className="rounded-2xl bg-cream/70 border border-border/50 p-4 text-xs space-y-1">
+              <div className="font-semibold text-foreground">
+                Paystack Webhook URL (for automatic backup recording)
+              </div>
+              <code className="block text-maroon break-all font-mono">
+                {webhookUrl}
+              </code>
+              <p className="text-muted-foreground">
+                Add this URL in your Paystack Dashboard → Settings → API Keys & Webhooks so bookings and cause donations are recorded even if a client closes their browser mid-checkout.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                type="submit"
+                disabled={savePaymentMutation.isPending}
+                className="inline-flex items-center gap-2 rounded-full bg-maroon text-cream px-6 py-2.5 text-sm font-medium hover:bg-maroon/90 transition disabled:opacity-60"
+              >
+                {savePaymentMutation.isPending && (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                )}
+                Save Configuration
+              </button>
+
+              <button
+                type="button"
+                disabled={testPaystackMutation.isPending}
+                onClick={() => testPaystackMutation.mutate()}
+                className="inline-flex items-center gap-2 rounded-full border border-emerald-700/30 bg-emerald-50 text-emerald-800 px-5 py-2.5 text-sm font-medium hover:bg-emerald-100 transition disabled:opacity-60"
+              >
+                {testPaystackMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Zap className="h-4 w-4" />
+                )}
+                Test Connection
+              </button>
+
+              {settings?.source === "database" && (
+                <button
+                  type="button"
+                  disabled={savePaymentMutation.isPending}
+                  onClick={() =>
+                    savePaymentMutation.mutate({ clearPaystackOverrides: true })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2.5 text-xs text-muted-foreground hover:text-foreground hover:bg-cream transition"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Revert to .env
+                </button>
+              )}
+            </div>
+          </form>
+        )}
+      </div>
+
+      {/* Admin Security */}
+      <div className="lg:col-span-5 rounded-3xl bg-card border border-border/60 p-6 sm:p-8 shadow-soft space-y-6 h-fit">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-maroon/10 text-maroon">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="font-display text-2xl text-maroon">Admin Security</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Update your admin account password.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleChangePassword} className="space-y-4">
+          <label className="block">
+            <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+              Current Password
+            </span>
+            <input
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="mt-1.5 w-full rounded-xl border border-input bg-cream px-4 py-2.5 text-sm focus:border-maroon focus:outline-none"
+              required
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+              New Password (min 8 chars)
+            </span>
+            <input
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              minLength={8}
+              className="mt-1.5 w-full rounded-xl border border-input bg-cream px-4 py-2.5 text-sm focus:border-maroon focus:outline-none"
+              required
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+              Confirm New Password
+            </span>
+            <input
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              minLength={8}
+              className="mt-1.5 w-full rounded-xl border border-input bg-cream px-4 py-2.5 text-sm focus:border-maroon focus:outline-none"
+              required
+            />
+          </label>
+
+          <button
+            type="submit"
+            disabled={changePasswordMutation.isPending}
+            className="inline-flex items-center gap-2 rounded-full bg-maroon text-cream px-6 py-2.5 text-sm font-medium hover:bg-maroon/90 transition disabled:opacity-60"
+          >
+            {changePasswordMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <KeyRound className="h-4 w-4" />
+            )}
+            Update Password
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

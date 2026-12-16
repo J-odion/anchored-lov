@@ -268,6 +268,20 @@ function DonateCauseModal({
   const [note, setNote] = useState("");
   const [anonymous, setAnonymous] = useState(false);
 
+  const { data: publicSettings } = useQuery<{
+    paystackPublicKey: string;
+    paystackConfigured: boolean;
+  }>({
+    queryKey: ["public", "settings"],
+    queryFn: async () => (await api.get("/settings/public")).data,
+    staleTime: 60_000,
+  });
+
+  const activePaystackPublicKey =
+    publicSettings?.paystackPublicKey ||
+    import.meta.env.VITE_PAYSTACK_PUBLIC_KEY ||
+    "";
+
   const numericAmount = Math.max(100, Number(amount) || 0);
 
   const initializePayment = usePaystackPayment({
@@ -275,8 +289,14 @@ function DonateCauseModal({
     email: donorEmail || "supporter@anchoredlovecounsel.com",
     amount: numericAmount * 100,
     currency: "NGN",
-    publicKey: import.meta.env.VITE_PAYSTACK_PUBLIC_KEY || "",
+    publicKey: activePaystackPublicKey,
     metadata: {
+      flow: "cause_donation",
+      projectId: project._id,
+      donorName: donorName.trim() || "Supporter",
+      donorEmail: donorEmail.trim(),
+      note: note.trim(),
+      anonymous,
       custom_fields: [
         { display_name: "Cause", variable_name: "cause", value: project.name },
         { display_name: "Donor", variable_name: "donor", value: donorName || "Supporter" },
@@ -286,6 +306,12 @@ function DonateCauseModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!activePaystackPublicKey) {
+      toast.error(
+        "Online donations are not configured yet. Please contact Anchored Love directly to support this cause.",
+      );
+      return;
+    }
     if (!donorName.trim() || !donorEmail.trim() || numericAmount < 100) {
       toast.error("Please enter your name, email, and an amount of at least ₦100.");
       return;

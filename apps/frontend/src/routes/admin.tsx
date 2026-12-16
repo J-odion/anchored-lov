@@ -15,12 +15,15 @@ import {
   Calendar,
   CheckCircle2,
   Eye,
+  FileText,
   Loader2,
   Lock,
   LogOut,
   Mail,
+  Plus,
   RefreshCw,
   Search,
+  Settings,
   Users,
   X,
 } from "lucide-react";
@@ -37,6 +40,7 @@ import {
   type EmailTarget,
 } from "@/components/admin/EmailComposerModal";
 import { ProjectsManager } from "@/components/admin/ProjectsManager";
+import { SettingsManager } from "@/components/admin/SettingsManager";
 
 interface Inquiry {
   service?: string;
@@ -62,6 +66,12 @@ interface EmailLog {
   sentAt?: string;
 }
 
+interface ClinicalNote {
+  content: string;
+  author?: string;
+  createdAt?: string;
+}
+
 interface ContactRecord {
   _id: string;
   name?: string;
@@ -73,6 +83,7 @@ interface ContactRecord {
   inquiries: Inquiry[];
   bookings: Booking[];
   emailLogs?: EmailLog[];
+  clinicalNotes?: ClinicalNote[];
   createdAt?: string;
   updatedAt?: string;
 }
@@ -86,7 +97,7 @@ interface AdminUserProfile {
 
 const COLORS = ["#691e2b", "#c25345", "#4a151f", "#8f293b", "#e67365", "#a3473a"];
 
-type TabId = "clients" | "leads" | "subscribers" | "projects";
+type TabId = "clients" | "leads" | "subscribers" | "projects" | "settings";
 
 export default function AdminDashboard() {
   const queryClient = useQueryClient();
@@ -101,9 +112,10 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<TabId>("clients");
   const [search, setSearch] = useState("");
   const [emailTarget, setEmailTarget] = useState<EmailTarget | null>(null);
-  const [selectedContact, setSelectedContact] = useState<ContactRecord | null>(
+  const [selectedContactId, setSelectedContactId] = useState<string | null>(
     null,
   );
+  const [newNoteText, setNewNoteText] = useState("");
 
   // Verify existing session token on mount
   useEffect(() => {
@@ -170,7 +182,7 @@ export default function AdminDashboard() {
     clearAdminToken();
     queryClient.clear();
     setAdminUser(null);
-    setSelectedContact(null);
+    setSelectedContactId(null);
     setEmailTarget(null);
     setAuthStatus("unauthenticated");
     toast.info("Signed out");
@@ -201,11 +213,37 @@ export default function AdminDashboard() {
   const {
     data: subscribers = [],
     isLoading: subscribersLoading,
-    refetch: refetchSubscribers,
   } = useQuery<ContactRecord[]>({
     queryKey: ["admin", "subscribers"],
     queryFn: async () => (await adminApi.get("/crm/subscribers")).data,
     enabled: isAuthed,
+  });
+
+  const { data: projectsList = [] } = useQuery<any[]>({
+    queryKey: ["admin", "projects"],
+    queryFn: async () => (await adminApi.get("/projects")).data,
+    enabled: isAuthed,
+  });
+
+  const selectedContact = useMemo(() => {
+    if (!selectedContactId) return null;
+    return (
+      clients.find((c) => c._id === selectedContactId) ||
+      leads.find((l) => l._id === selectedContactId) ||
+      subscribers.find((s) => s._id === selectedContactId) ||
+      null
+    );
+  }, [selectedContactId, clients, leads, subscribers]);
+
+  const addNoteMutation = useMutation({
+    mutationFn: async ({ id, content }: { id: string; content: string }) =>
+      (await adminApi.post(`/crm/contacts/${id}/notes`, { content })).data,
+    onSuccess: () => {
+      setNewNoteText("");
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
+      toast.success("Clinical note saved");
+    },
+    onError: () => toast.error("Failed to save note"),
   });
 
   const updateStatusMutation = useMutation({
@@ -226,9 +264,7 @@ export default function AdminDashboard() {
   });
 
   const refreshAll = () => {
-    refetchClients();
-    refetchLeads();
-    refetchSubscribers();
+    queryClient.invalidateQueries({ queryKey: ["admin"] });
     toast.success("Dashboard refreshed");
   };
 
@@ -549,19 +585,21 @@ export default function AdminDashboard() {
               { id: "clients", label: `Clients (${clients.length})` },
               { id: "leads", label: `Leads (${leads.length})` },
               { id: "subscribers", label: `Subscribers (${subscribers.length})` },
-              { id: "projects", label: "Projects" },
+              { id: "projects", label: `Projects (${projectsList.length})` },
+              { id: "settings", label: "Settings" },
             ] as const
           ).map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`px-5 py-2 rounded-full text-sm font-medium transition ${
+              className={`px-4 py-2 rounded-full text-sm font-medium transition inline-flex items-center gap-1.5 ${
                 activeTab === tab.id
                   ? "bg-maroon text-cream shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
+              {tab.id === "settings" && <Settings className="h-3.5 w-3.5" />}
               {tab.label}
             </button>
           ))}
@@ -681,7 +719,7 @@ export default function AdminDashboard() {
                           <div className="inline-flex items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => setSelectedContact(client)}
+                              onClick={() => setSelectedContactId(client._id)}
                               className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs hover:bg-cream transition"
                             >
                               <Eye className="h-3.5 w-3.5" />
@@ -795,7 +833,7 @@ export default function AdminDashboard() {
                           <div className="inline-flex items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => setSelectedContact(lead)}
+                              onClick={() => setSelectedContactId(lead._id)}
                               className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs hover:bg-cream transition"
                             >
                               <Eye className="h-3.5 w-3.5" />
@@ -917,6 +955,9 @@ export default function AdminDashboard() {
       {/* Projects Tab */}
       {activeTab === "projects" && <ProjectsManager search={search} />}
 
+      {/* Settings Tab */}
+      {activeTab === "settings" && <SettingsManager />}
+
       {/* Contact Details Modal */}
       {selectedContact && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
@@ -936,7 +977,7 @@ export default function AdminDashboard() {
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedContact(null)}
+                onClick={() => setSelectedContactId(null)}
                 className="rounded-full p-1.5 hover:bg-cream/10 transition"
                 aria-label="Close"
               >
@@ -1016,6 +1057,69 @@ export default function AdminDashboard() {
                 </div>
               )}
 
+              {/* Confidential Clinical Notes */}
+              <div>
+                <h4 className="text-xs uppercase tracking-wider text-muted-foreground font-semibold mb-3 flex items-center gap-1.5">
+                  <FileText className="h-3.5 w-3.5 text-maroon" />
+                  Confidential Clinical Notes ({selectedContact.clinicalNotes?.length || 0})
+                </h4>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!newNoteText.trim()) return;
+                    addNoteMutation.mutate({
+                      id: selectedContact._id,
+                      content: newNoteText.trim(),
+                    });
+                  }}
+                  className="mb-3 space-y-2"
+                >
+                  <textarea
+                    rows={2}
+                    value={newNoteText}
+                    onChange={(e) => setNewNoteText(e.target.value)}
+                    placeholder="Add a private session summary, care plan note, or follow-up reminder..."
+                    className="w-full rounded-xl border border-input bg-cream px-3.5 py-2 text-xs focus:border-maroon focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={addNoteMutation.isPending || !newNoteText.trim()}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-maroon text-cream px-4 py-1.5 text-xs font-medium hover:bg-maroon/90 transition disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {addNoteMutation.isPending ? "Saving..." : "Add Clinical Note"}
+                  </button>
+                </form>
+                {!selectedContact.clinicalNotes?.length ? (
+                  <p className="text-xs text-muted-foreground italic">
+                    No clinical notes recorded yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {[...selectedContact.clinicalNotes].reverse().map((note, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-2xl bg-maroon/5 border border-maroon/15 p-3.5"
+                      >
+                        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                          <span className="font-medium text-maroon">
+                            {note.author || "Counselor"}
+                          </span>
+                          <span>
+                            {note.createdAt
+                              ? format(new Date(note.createdAt), "MMM d, yyyy h:mm a")
+                              : ""}
+                          </span>
+                        </div>
+                        <p className="text-xs text-foreground mt-1.5 whitespace-pre-wrap">
+                          {note.content}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Sent Emails History */}
               <div>
                 <h4 className="text-xs uppercase tracking-wider text-muted-foreground font-semibold mb-3">
@@ -1057,7 +1161,7 @@ export default function AdminDashboard() {
                 type="button"
                 onClick={() => {
                   const target = selectedContact;
-                  setSelectedContact(null);
+                  setSelectedContactId(null);
                   setEmailTarget({
                     email: target.email,
                     name: target.name,
@@ -1070,7 +1174,7 @@ export default function AdminDashboard() {
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedContact(null)}
+                onClick={() => setSelectedContactId(null)}
                 className="rounded-full border border-border px-5 py-2 text-xs hover:bg-cream transition"
               >
                 Close

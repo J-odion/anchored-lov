@@ -6,6 +6,7 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { CrmService } from './crm.service.js';
 import { Contact } from './schemas/contact.schema.js';
 import { EmailService } from '../email/email.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 
 describe('CrmService', () => {
   let service: CrmService;
@@ -24,6 +25,10 @@ describe('CrmService', () => {
     sendNewsletterEmails: vi.fn().mockResolvedValue(undefined),
     sendDirectEmail: vi.fn().mockResolvedValue({ id: 'email_123' }),
   };
+  const mockSettingsService = {
+    getPaystackSecretKey: vi.fn().mockResolvedValue(null),
+    getUsdToNgnRate: vi.fn().mockResolvedValue(1500),
+  };
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -33,6 +38,7 @@ describe('CrmService', () => {
         { provide: getModelToken(Contact.name), useValue: mockContactModel },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: EmailService, useValue: mockEmailService },
+        { provide: SettingsService, useValue: mockSettingsService },
       ],
     }).compile();
 

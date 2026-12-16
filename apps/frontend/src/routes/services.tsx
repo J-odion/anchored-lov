@@ -18,7 +18,7 @@ const services = [
     packages: ["4-session package: $100 (save $20)", "8-session package: $200 (save $40)"],
   },
   {
-    icon: "❤️", title: "Marriage & Couple Counseling", price: "$100", duration: "90 min",
+    icon: "❤️", title: "Marriage & Couples Counseling", price: "$100", duration: "90 min",
     desc: "Helping couples restore communication, rebuild trust, and strengthen intimacy with Christ at the center.",
     benefits: ["Rebuild broken trust", "Improve communication patterns", "Rekindle emotional and physical intimacy", "Navigate infidelity or betrayal", "Strengthen spiritual connection"],
     packages: ["6-session package: $550 (save $50)", "12-session Relationship Renewal: $1,000 (save $200)"],
@@ -70,7 +70,7 @@ export default function Services() {
                   {s.packages.map(p => <li key={p} className="text-foreground/80">{p}</li>)}
                 </ul>
               </div>
-              <Link to="/book" className="mt-6 inline-flex items-center gap-2 rounded-full bg-maroon text-primary-foreground px-6 py-3 text-sm font-medium hover:bg-maroon/90">
+              <Link to={`/book?service=${encodeURIComponent(s.title)}`} className="mt-6 inline-flex items-center gap-2 rounded-full bg-maroon text-primary-foreground px-6 py-3 text-sm font-medium hover:bg-maroon/90">
                 Book this service <ArrowRight className="h-4 w-4" />
               </Link>
             </div>

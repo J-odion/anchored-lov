@@ -1,56 +1,248 @@
 import mongoose from 'mongoose';
 
-const MONGODB_URI = 'mongodb://localhost:27017/anchored-lov';
+const MONGODB_URI =
+  process.env.MONGODB_URI || 'mongodb://localhost:27017/anchored-lov';
 
-const leadSchema = new mongoose.Schema({
-  name: String, email: String, phone: String, service: String, message: String, status: String,
-}, { timestamps: true });
+const contactSchema = new mongoose.Schema(
+  {
+    email: { type: String, required: true, unique: true },
+    name: String,
+    phone: String,
+    location: String,
+    isSubscriber: { type: Boolean, default: false },
+    status: { type: String, default: 'lead' },
+    inquiries: [
+      {
+        service: String,
+        message: String,
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
+    bookings: [
+      {
+        service: String,
+        sessionType: String,
+        preferredDate: String,
+        preferredTime: String,
+        needs: String,
+        paystackReference: String,
+        amountPaid: Number,
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
+    emailLogs: [
+      {
+        subject: String,
+        message: String,
+        resendId: String,
+        sentAt: { type: Date, default: Date.now },
+      },
+    ],
+    clinicalNotes: [
+      {
+        content: String,
+        author: String,
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
+  },
+  { timestamps: true },
+);
 
-const clientSchema = new mongoose.Schema({
-  name: String, email: String, phone: String, location: String, service: String, sessionType: String,
-  preferredDate: String, preferredTime: String, needs: String, status: String, paystackReference: String, amountPaid: Number,
-}, { timestamps: true });
+const projectSchema = new mongoose.Schema(
+  {
+    name: String,
+    slug: { type: String, unique: true },
+    proposedDate: String,
+    description: String,
+    status: String,
+    budgetAmount: Number,
+    goals: [{ title: String, description: String, completed: Boolean }],
+    coreTeam: [{ name: String, role: String, email: String }],
+    expenses: [
+      { title: String, category: String, amount: Number, date: String, notes: String },
+    ],
+    donations: [
+      {
+        donorName: String,
+        donorEmail: String,
+        amount: Number,
+        paymentMethod: String,
+        paystackReference: String,
+        note: String,
+        anonymous: Boolean,
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
+    completionReview: String,
+    statusReason: String,
+    publishedAt: Date,
+  },
+  { timestamps: true },
+);
 
-const subscriberSchema = new mongoose.Schema({
-  email: String, status: String,
-}, { timestamps: true });
-
-const Lead = mongoose.models.Lead || mongoose.model('Lead', leadSchema);
-const Client = mongoose.models.Client || mongoose.model('Client', clientSchema);
-const Subscriber = mongoose.models.Subscriber || mongoose.model('Subscriber', subscriberSchema);
+const Contact =
+  mongoose.models.Contact || mongoose.model('Contact', contactSchema);
+const Project =
+  mongoose.models.Project || mongoose.model('Project', projectSchema);
 
 async function seed() {
   await mongoose.connect(MONGODB_URI);
-  console.log('Connected to DB');
+  console.log('Connected to MongoDB');
 
-  await Lead.deleteMany({});
-  await Client.deleteMany({});
-  await Subscriber.deleteMany({});
-  console.log('Cleared existing data');
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
 
-  const today = new Date();
-  
-  await Lead.insertMany([
-    { name: 'Sarah Johnson', email: 'sarah.j@example.com', phone: '08012345678', service: 'Marriage & Couples', message: 'We need help with communication.', status: 'new', createdAt: new Date(today.getTime() - 1000 * 60 * 60 * 24 * 2) },
-    { name: 'Michael Smith', email: 'mike@example.com', phone: '09087654321', service: 'Individual Counseling', message: 'Struggling with work stress.', status: 'contacted', createdAt: new Date(today.getTime() - 1000 * 60 * 60 * 24 * 5) },
-    { name: 'Grace Adebayo', email: 'grace@example.com', phone: '', service: '', message: 'Just general inquiry.', status: 'new', createdAt: new Date(today.getTime() - 1000 * 60 * 60 * 24 * 10) },
+  await Contact.deleteMany({});
+  await Contact.insertMany([
+    {
+      name: 'David & Mary Okafor',
+      email: 'david.mary@example.com',
+      phone: '+234 701 111 2222',
+      location: 'Lagos, Nigeria',
+      status: 'client',
+      isSubscriber: true,
+      bookings: [
+        {
+          service: 'Marriage & Couples (6-session package)',
+          sessionType: 'Online (Zoom/Google Meet)',
+          preferredDate: '2026-12-20',
+          preferredTime: '10:00',
+          needs: 'Rebuilding trust and strengthening communication.',
+          paystackReference: 'seed_ref_001',
+          amountPaid: 825000,
+          createdAt: new Date(now - day * 2),
+        },
+      ],
+      clinicalNotes: [
+        {
+          content:
+            'Completed initial 15-minute intake call. Both partners eager to engage with weekly communication exercises.',
+          author: 'Anchored Love Admin',
+          createdAt: new Date(now - day),
+        },
+      ],
+    },
+    {
+      name: 'Esther Adeyemi',
+      email: 'esther.a@example.com',
+      phone: '+234 812 222 3333',
+      location: 'Abuja, Nigeria',
+      status: 'client',
+      isSubscriber: false,
+      bookings: [
+        {
+          service: 'Individual Counseling',
+          sessionType: 'Phone Call',
+          preferredDate: '2026-12-22',
+          preferredTime: '14:00',
+          needs: 'Grief recovery and anxiety support.',
+          paystackReference: 'seed_ref_002',
+          amountPaid: 75000,
+          createdAt: new Date(now - day * 5),
+        },
+      ],
+    },
+    {
+      name: 'Sarah Johnson',
+      email: 'sarah.j@example.com',
+      phone: '+234 801 234 5678',
+      status: 'lead',
+      isSubscriber: true,
+      inquiries: [
+        {
+          service: 'Premarital',
+          message:
+            'My fiancé and I are getting married in March and would love to book premarital counseling.',
+          createdAt: new Date(now - day * 3),
+        },
+      ],
+    },
+    {
+      name: 'Michael Balogun',
+      email: 'mike.b@example.com',
+      status: 'lead',
+      isSubscriber: true,
+      inquiries: [
+        {
+          service: 'Family',
+          message: 'Looking for blended family guidance sessions.',
+          createdAt: new Date(now - day * 6),
+        },
+      ],
+    },
   ]);
 
-  await Client.insertMany([
-    { name: 'David & Mary', email: 'david@example.com', phone: '07011112222', location: 'Lagos', service: 'Marriage & Couples (6-session package)', sessionType: 'Online', preferredDate: '2026-11-15', preferredTime: '10:00', needs: 'Rebuilding trust', status: 'booked', paystackReference: 'ref_123', amountPaid: 550, createdAt: new Date(today.getTime() - 1000 * 60 * 60 * 24 * 1) },
-    { name: 'Esther Okafor', email: 'esther@example.com', phone: '08122223333', location: 'Abuja', service: 'Individual Counseling', sessionType: 'Phone Call', preferredDate: '2026-11-18', preferredTime: '14:00', needs: 'Anxiety management', status: 'active', paystackReference: 'ref_456', amountPaid: 50, createdAt: new Date(today.getTime() - 1000 * 60 * 60 * 24 * 3) },
-    { name: 'Tunde Family', email: 'tunde@example.com', phone: '09033334444', location: 'Port Harcourt', service: 'Family Life Counseling', sessionType: 'Online', preferredDate: '2026-11-20', preferredTime: '16:00', needs: 'Parenting support', status: 'onboarding', paystackReference: 'ref_789', amountPaid: 150, createdAt: new Date(today.getTime() - 1000 * 60 * 60 * 24 * 7) },
-    { name: 'John Doe', email: 'john@example.com', phone: '08099998888', location: 'London', service: 'Individual Counseling', sessionType: 'Online', preferredDate: '2026-11-22', preferredTime: '09:00', needs: 'Grief counseling', status: 'booked', paystackReference: 'ref_012', amountPaid: 50, createdAt: new Date(today.getTime() - 1000 * 60 * 60 * 24 * 15) },
+  await Project.deleteMany({});
+  await Project.insertMany([
+    {
+      name: 'Abuja Marriage Restoration Retreat',
+      slug: 'abuja-marriage-restoration-retreat',
+      proposedDate: '2027-02-14',
+      description:
+        'A two-day faith-centered couples retreat providing counseling workshops, prayer sessions, and subsidized seats for 40 families.',
+      status: 'published',
+      publishedAt: new Date(now - day * 4),
+      budgetAmount: 1500000,
+      goals: [
+        {
+          title: 'Sponsor 40 couples from local communities',
+          description: 'Cover retreat materials and lunch for all participants',
+          completed: false,
+        },
+        {
+          title: 'Secure retreat venue & counseling facilitators',
+          description: 'Confirm auditorium and 4 certified counselors',
+          completed: true,
+        },
+      ],
+      coreTeam: [
+        {
+          name: 'Folashade Bamitale-Laizer',
+          role: 'Lead Counselor & Visionary',
+          email: 'anchoredlovecounsel@gmail.com',
+        },
+        {
+          name: 'Chidi Nwosu',
+          role: 'Operations & Logistics Lead',
+        },
+      ],
+      donations: [
+        {
+          donorName: 'Grace & Tunde A.',
+          donorEmail: 'grace.tunde@example.com',
+          amount: 500000,
+          paymentMethod: 'bank_transfer',
+          note: 'Rooting for stronger marriages!',
+          anonymous: false,
+          createdAt: new Date(now - day * 2),
+        },
+        {
+          donorName: 'Anonymous Partner',
+          amount: 250000,
+          paymentMethod: 'paystack',
+          paystackReference: 'seed_cause_001',
+          anonymous: true,
+          createdAt: new Date(now - day),
+        },
+      ],
+      expenses: [
+        {
+          title: 'Venue Deposit',
+          category: 'Venue',
+          amount: 350000,
+          date: '2026-12-10',
+          notes: '50% deposit for retreat hall',
+        },
+      ],
+    },
   ]);
 
-  await Subscriber.insertMany([
-    { email: 'newsletter1@example.com', status: 'active' },
-    { email: 'newsletter2@example.com', status: 'active' },
-    { email: 'newsletter3@example.com', status: 'unsubscribed' },
-  ]);
-
-  console.log('Seed completed successfully');
+  console.log('Seed completed successfully (contacts + projects)');
   await mongoose.disconnect();
 }
 
-seed().catch(console.error);
+seed().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

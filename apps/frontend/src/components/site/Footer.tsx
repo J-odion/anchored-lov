@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Instagram, Mail, Phone, ArrowRight, Loader2 } from "lucide-react";
+import { Instagram, Mail, Phone, ArrowRight, Loader2, Home } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -125,7 +125,17 @@ export function Footer() {
             <img src="/logo.png" alt="" className="h-4 w-auto opacity-50 grayscale" />
             © {new Date().getFullYear()} Anchored Love. All rights reserved.
           </span>
-          <span className="tracking-widest uppercase opacity-70">Strengthening Hearts · Restoring Homes</span>
+          <div className="flex items-center gap-4">
+            <span className="tracking-widest uppercase opacity-70">Strengthening Hearts · Restoring Homes</span>
+            <Link
+              to="/admin"
+              title="Admin CRM"
+              aria-label="Admin CRM"
+              className="p-2 rounded-lg text-cream/40 hover:text-cream hover:bg-cream/10 transition"
+            >
+              <Home className="h-4 w-4" />
+            </Link>
+          </div>
         </div>
       </div>
     </footer>
