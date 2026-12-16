@@ -36,20 +36,24 @@ export default function Contact() {
 
   return (
     <>
-      <section className="container-px mx-auto max-w-7xl pt-20 pb-12 text-center">
-        <div className="text-xs uppercase tracking-[0.25em] text-ember">Contact</div>
-        <h1 className="mt-4 font-display text-5xl sm:text-6xl text-balance">Get in <em className="text-maroon">touch</em></h1>
-        <p className="mt-5 max-w-xl mx-auto text-muted-foreground">We'd love to hear from you and walk alongside you on your healing journey.</p>
+      <section className="hero-glow border-b border-border/50">
+        <div className="container-px mx-auto max-w-7xl pt-20 pb-14 text-center">
+          <div className="inline-flex items-center gap-2 rounded-full border border-maroon/20 bg-card/80 px-4 py-1.5 text-xs font-medium uppercase tracking-[0.22em] text-maroon">
+            Contact Us
+          </div>
+          <h1 className="mt-5 font-display text-5xl sm:text-6xl text-balance">Get in <em className="text-maroon">touch</em></h1>
+          <p className="mt-5 max-w-xl mx-auto text-muted-foreground text-lg">We'd love to hear from you and walk alongside you on your healing journey.</p>
+        </div>
       </section>
 
-      <section className="container-px mx-auto max-w-7xl pb-12 grid md:grid-cols-3 gap-5">
+      <section className="container-px mx-auto max-w-7xl pt-14 pb-12 grid md:grid-cols-3 gap-5">
         {[
           { icon: Phone, t: "Phone", v: "+234 904 098 7432", sub: "Mon–Fri · 9 AM – 5 PM WAT", href: "tel:+2349040987432" },
           { icon: Mail, t: "Email", v: "anchoredlovecounsel@gmail.com", sub: "Response within 24 hours", href: "mailto:anchoredlovecounsel@gmail.com" },
           { icon: Instagram, t: "Social", v: "@anchoredlovecounsel", sub: "Follow us on Instagram", href: "https://www.instagram.com/anchoredlovecounsel/" },
         ].map(c => (
           <a key={c.t} href={c.href} target={c.href.startsWith("http") ? "_blank" : undefined} rel="noreferrer"
-            className="group rounded-3xl bg-card border border-border/60 p-7 hover:border-maroon/30 hover:shadow-soft transition">
+            className="group rounded-3xl bg-card border border-border/70 p-7 hover:border-maroon/30 card-elevated">
             <c.icon className="h-7 w-7 text-ember" />
             <div className="mt-5 text-xs uppercase tracking-[0.2em] text-muted-foreground">{c.t}</div>
             <div className="mt-1 font-display text-xl text-foreground group-hover:text-maroon transition">{c.v}</div>

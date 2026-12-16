@@ -147,13 +147,17 @@ export default function Book() {
   };
   return (
     <>
-      <section className="container-px mx-auto max-w-7xl pt-20 pb-10 text-center">
-        <div className="text-xs uppercase tracking-[0.25em] text-ember">Book a Session</div>
-        <h1 className="mt-4 font-display text-5xl sm:text-6xl text-balance">Take the first <em className="text-maroon">step</em></h1>
-        <p className="mt-5 max-w-xl mx-auto text-muted-foreground">Schedule your 15-minute consultation. We'll talk through your needs and find the right path forward.</p>
+      <section className="hero-glow border-b border-border/50">
+        <div className="container-px mx-auto max-w-7xl pt-20 pb-14 text-center">
+          <div className="inline-flex items-center gap-2 rounded-full border border-maroon/20 bg-card/80 px-4 py-1.5 text-xs font-medium uppercase tracking-[0.22em] text-maroon">
+            Book a Session
+          </div>
+          <h1 className="mt-5 font-display text-5xl sm:text-6xl text-balance">Take the first <em className="text-maroon">step</em></h1>
+          <p className="mt-5 max-w-xl mx-auto text-muted-foreground text-lg">Schedule your confidential counseling session. We'll talk through your needs and find the right path forward.</p>
+        </div>
       </section>
 
-      <section className="container-px mx-auto max-w-7xl pb-24 grid lg:grid-cols-5 gap-10">
+      <section className="container-px mx-auto max-w-7xl pt-14 pb-24 grid lg:grid-cols-5 gap-10">
         {sent ? (
           <div className="lg:col-span-3 rounded-3xl bg-maroon/5 border border-maroon/20 p-12 text-center flex flex-col items-center justify-center">
             <div className="h-16 w-16 rounded-full bg-maroon text-cream flex items-center justify-center text-2xl mb-6"><Check className="h-8 w-8" /></div>

@@ -161,26 +161,34 @@ export function EmailComposerModal({
             />
           </label>
 
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-full px-5 py-2.5 text-sm border border-border hover:bg-cream transition"
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <a
+              href={`mailto:${encodeURIComponent(target.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`}
+              className="text-xs text-maroon hover:underline font-medium"
             >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={sending}
-              className="inline-flex items-center gap-2 rounded-full bg-maroon text-cream px-6 py-2.5 text-sm font-medium hover:bg-maroon/90 transition disabled:opacity-60"
-            >
-              {sending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Send className="h-4 w-4" />
-              )}
-              {sending ? "Sending..." : "Send Email"}
-            </button>
+              Open in Mail App →
+            </a>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-full px-5 py-2.5 text-sm border border-border hover:bg-cream transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={sending}
+                className="inline-flex items-center gap-2 rounded-full bg-maroon text-cream px-6 py-2.5 text-sm font-medium hover:bg-maroon/90 transition disabled:opacity-60"
+              >
+                {sending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+                {sending ? "Sending..." : "Send Email"}
+              </button>
+            </div>
           </div>
         </form>
       </div>

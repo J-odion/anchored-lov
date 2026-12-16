@@ -689,7 +689,7 @@ function ProjectDetailWorkspace({
       setDonationNote("");
       setAnonymous(false);
       onUpdated();
-      toast.success("Donation recorded & confirmation email triggered");
+      toast.success("Donation recorded");
     },
     onError: (err: any) =>
       toast.error(getApiError(err, "Failed to record donation")),

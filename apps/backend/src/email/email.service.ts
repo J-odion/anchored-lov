@@ -25,8 +25,10 @@ export class EmailService {
   private readonly adminEmail: string;
 
   constructor(private readonly configService: ConfigService) {
+    const emailEnabled =
+      this.configService.get<string>('EMAIL_ENABLED') === 'true';
     const apiKey = this.configService.get<string>('RESEND_API_KEY');
-    this.resend = apiKey ? new Resend(apiKey) : null;
+    this.resend = emailEnabled && apiKey ? new Resend(apiKey) : null;
     this.fromAddress =
       this.configService.get<string>('RESEND_FROM_EMAIL') ||
       'Anchored Love <onboarding@anchoredlovecounsel.com>';

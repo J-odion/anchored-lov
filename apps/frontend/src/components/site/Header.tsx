@@ -20,17 +20,17 @@ export function Header() {
           <img src="/logo.png" alt="Anchored Love" className="h-11 sm:h-12 w-auto object-contain" />
         </Link>
 
-        <nav className="hidden lg:flex items-center gap-8">
+        <nav className="hidden lg:flex items-center gap-7">
           {nav.map((n) => (
             <NavLink
               key={n.to}
               to={n.to}
               end={n.to === "/"}
               className={({ isActive }) =>
-                `text-sm font-medium transition-colors ${
+                `text-sm font-medium transition-colors relative py-1 ${
                   isActive
-                    ? "text-maroon"
-                    : "text-foreground/80 hover:text-maroon"
+                    ? "text-maroon after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-ember"
+                    : "text-foreground/75 hover:text-maroon"
                 }`
               }
             >

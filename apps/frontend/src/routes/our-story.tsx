@@ -46,25 +46,33 @@ export default function OurStory() {
   return (
     <>
       {/* HERO */}
-      <section className="relative overflow-hidden">
-        <div className="container-px mx-auto max-w-7xl pt-20 pb-12 grid lg:grid-cols-2 gap-12 items-center">
+      <section className="relative overflow-hidden hero-glow border-b border-border/50">
+        <div className="container-px mx-auto max-w-7xl pt-20 pb-16 grid lg:grid-cols-2 gap-12 items-center">
           <div>
-            <div className="text-xs uppercase tracking-[0.25em] text-ember">✦ Our Story</div>
-            <h1 className="mt-4 font-display text-5xl sm:text-6xl text-balance">
+            <div className="inline-flex items-center gap-2 rounded-full border border-maroon/20 bg-card/80 px-4 py-1.5 text-xs font-medium uppercase tracking-[0.22em] text-maroon">
+              Our Story
+            </div>
+            <h1 className="mt-5 font-display text-5xl sm:text-6xl text-balance">
               A movement of <em className="text-maroon">love without walls</em>
             </h1>
             <p className="mt-6 text-lg text-muted-foreground leading-relaxed max-w-xl">
               From living rooms to community gatherings, every smile, embrace, and conversation is a chapter in the Anchored Love story. We show up where hearts are, and we walk together until healing meets hope.
             </p>
-            <a href="https://www.instagram.com/anchoredlovecounsel/" target="_blank" rel="noreferrer"
-              className="mt-8 inline-flex items-center gap-2 rounded-full bg-maroon text-primary-foreground px-6 py-3 font-medium hover:bg-maroon/90">
-              <Instagram className="h-4 w-4" /> Follow @anchoredlovecounsel
-            </a>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <a href="https://www.instagram.com/anchoredlovecounsel/" target="_blank" rel="noreferrer"
+                className="inline-flex items-center gap-2 rounded-full bg-maroon text-primary-foreground px-6 py-3 text-sm font-medium hover:bg-maroon/90 transition shadow-soft">
+                <Instagram className="h-4 w-4" /> Follow @anchoredlovecounsel
+              </a>
+              <Link to="/projects"
+                className="inline-flex items-center gap-2 rounded-full border border-maroon/25 bg-card/80 px-6 py-3 text-sm font-medium text-maroon hover:bg-maroon/5 transition">
+                View Outreach Projects <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <img src={EVENT1_URL} alt="" className="aspect-[3/4] object-cover rounded-2xl row-span-2" />
-            <img src={EVENT3_URL} alt="" className="aspect-square object-cover rounded-2xl" />
-            <img src={EVENT2_URL} alt="" className="aspect-square object-cover rounded-2xl" />
+          <div className="grid grid-cols-2 gap-3.5">
+            <img src={EVENT1_URL} alt="Anchored Love outreach team" className="aspect-[3/4] object-cover rounded-3xl row-span-2 shadow-soft border border-white/60" />
+            <img src={EVENT3_URL} alt="Community gathering" className="aspect-square object-cover rounded-3xl shadow-soft border border-white/60" />
+            <img src={EVENT2_URL} alt="Anchored Love banner" className="aspect-square object-cover rounded-3xl shadow-soft border border-white/60" />
           </div>
         </div>
       </section>
@@ -160,7 +168,7 @@ export default function OurStory() {
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {igPosts.map((post, i) => (
-            <a key={i} href={post.url} target="_blank" rel="noreferrer" className="group relative block rounded-3xl bg-card border border-border/60 p-8 hover:border-maroon/30 hover:shadow-soft transition-all overflow-hidden">
+            <a key={i} href={post.url} target="_blank" rel="noreferrer" className="group relative block rounded-3xl bg-card border border-border/70 p-8 hover:border-maroon/30 card-elevated overflow-hidden">
               <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition">
                 <Instagram className="h-24 w-24" />
               </div>

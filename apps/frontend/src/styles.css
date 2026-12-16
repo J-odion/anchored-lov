@@ -105,8 +105,27 @@
     color: var(--color-foreground);
     font-family: var(--font-sans);
     font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background-color: color-mix(in oklab, var(--maroon) 20%, transparent);
+    color: var(--maroon);
   }
   h1,h2,h3,h4 { font-family: var(--font-display); letter-spacing: -0.02em; }
+}
+
+@utility hero-glow {
+  background:
+    radial-gradient(650px circle at 85% 10%, color-mix(in oklab, var(--ember) 14%, transparent), transparent 65%),
+    radial-gradient(550px circle at 10% 80%, color-mix(in oklab, var(--maroon) 10%, transparent), transparent 65%);
+}
+
+@utility card-elevated {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms ease, border-color 280ms ease;
+  &:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-soft);
+  }
 }
 
 @utility text-balance { text-wrap: balance; }

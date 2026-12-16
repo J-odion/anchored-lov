@@ -50,19 +50,21 @@ export default function Projects() {
 
   return (
     <>
-      <section className="container-px mx-auto max-w-7xl pt-20 pb-12 text-center">
-        <div className="text-xs uppercase tracking-[0.25em] text-ember">
-          Outreach & Initiatives
+      <section className="hero-glow border-b border-border/50">
+        <div className="container-px mx-auto max-w-7xl pt-20 pb-14 text-center">
+          <div className="inline-flex items-center gap-2 rounded-full border border-maroon/20 bg-card/80 px-4 py-1.5 text-xs font-medium uppercase tracking-[0.22em] text-maroon">
+            Outreach & Initiatives
+          </div>
+          <h1 className="mt-5 font-display text-5xl sm:text-6xl text-balance">
+            Community <em className="text-maroon">Projects</em>
+          </h1>
+          <p className="mt-5 max-w-2xl mx-auto text-muted-foreground text-lg leading-relaxed">
+            Partner with Anchored Love to strengthen families, sponsor counseling outreach, and bring faith-centered healing to communities.
+          </p>
         </div>
-        <h1 className="mt-4 font-display text-5xl sm:text-6xl text-balance">
-          Community <em className="text-maroon">Projects</em>
-        </h1>
-        <p className="mt-5 max-w-2xl mx-auto text-muted-foreground">
-          Partner with Anchored Love to strengthen families, sponsor counseling outreach, and bring faith-centered healing to communities.
-        </p>
       </section>
 
-      <section className="container-px mx-auto max-w-7xl pb-24">
+      <section className="container-px mx-auto max-w-7xl py-16 pb-24">
         {isLoading ? (
           <div className="py-16 flex items-center justify-center gap-3 text-muted-foreground">
             <Loader2 className="h-5 w-5 animate-spin text-maroon" />
