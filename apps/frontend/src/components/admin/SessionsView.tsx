@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Calendar, Link2, Mail, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi } from "@/lib/api";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import type { EmailTarget } from "./EmailComposerModal";
 
 export type SessionStatus =
@@ -38,6 +39,7 @@ export function SessionsView({
   onEmailClient,
 }: SessionsViewProps) {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
 
   const updateSessionMutation = useMutation({
     mutationFn: async (payload: {
@@ -220,17 +222,18 @@ export function SessionsView({
                       <button
                         type="button"
                         disabled={deleteBookingMutation.isPending}
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              `Delete session booking for ${s.clientName}?`,
-                            )
-                          ) {
-                            deleteBookingMutation.mutate({
-                              contactId: s.contactId,
-                              reference: s.reference!,
-                            });
-                          }
+                        onClick={async () => {
+                          const ok = await confirm({
+                            title: "Delete Session Booking",
+                            description: `Permanently delete the "${s.service}" booking for ${s.clientName}?`,
+                            confirmLabel: "Delete",
+                            tone: "danger",
+                          });
+                          if (!ok) return;
+                          deleteBookingMutation.mutate({
+                            contactId: s.contactId,
+                            reference: s.reference!,
+                          });
                         }}
                         className="inline-flex items-center h-7 px-2 rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
                         title="Delete booking"

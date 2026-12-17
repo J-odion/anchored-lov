@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { BellRing, Loader2, Mail, Plus, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi } from "@/lib/api";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface CampaignRecord {
   _id: string;
@@ -21,6 +22,7 @@ interface CampaignRecord {
 
 export function CampaignsManager({ availableTags }: { availableTags: string[] }) {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const [showCompose, setShowCompose] = useState(false);
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
@@ -85,7 +87,7 @@ export function CampaignsManager({ availableTags }: { availableTags: string[] })
     onError: () => toast.error("Failed to delete campaign"),
   });
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!subject.trim() || !message.trim()) {
       toast.error("Subject and message are required");
@@ -95,13 +97,13 @@ export function CampaignsManager({ availableTags }: { availableTags: string[] })
       toast.error("Please select or enter a tag");
       return;
     }
-    if (
-      !window.confirm(
-        `Send this broadcast email to "${audienceType === "tag" ? `tag: ${audienceTag}` : audienceType}" now?`,
-      )
-    ) {
-      return;
-    }
+    const ok = await confirm({
+      title: "Send Broadcast Email",
+      description: `Send "${subject.trim()}" to ${audienceType === "tag" ? `contacts tagged "${audienceTag.trim()}"` : `all ${audienceType}`} now?`,
+      confirmLabel: "Send Broadcast",
+      tone: "default",
+    });
+    if (!ok) return;
     sendMutation.mutate();
   };
 
@@ -318,10 +320,15 @@ export function CampaignsManager({ availableTags }: { availableTags: string[] })
                       <button
                         type="button"
                         disabled={deleteCampaignMutation.isPending}
-                        onClick={() => {
-                          if (window.confirm(`Delete campaign "${c.subject}"?`)) {
-                            deleteCampaignMutation.mutate(c._id);
-                          }
+                        onClick={async () => {
+                          const ok = await confirm({
+                            title: "Delete Campaign",
+                            description: `Remove campaign "${c.subject}" from history?`,
+                            confirmLabel: "Delete",
+                            tone: "danger",
+                          });
+                          if (!ok) return;
+                          deleteCampaignMutation.mutate(c._id);
                         }}
                         className="inline-flex items-center h-7 px-2 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
                         title="Delete campaign"

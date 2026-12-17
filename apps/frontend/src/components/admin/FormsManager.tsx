@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi } from "@/lib/api";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 export interface FormFieldDef {
   id: string;
@@ -47,6 +48,7 @@ interface FormSubmissionRecord {
 
 export function FormsManager() {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const [editing, setEditing] = useState<Partial<IntakeFormRecord> | null>(
     null,
   );
@@ -439,14 +441,15 @@ export function FormsManager() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `Delete form "${f.title}" and all its responses?`,
-                              )
-                            ) {
-                              deleteMutation.mutate(f._id);
-                            }
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: "Delete Form",
+                              description: `Permanently delete form "${f.title}" and all its submitted responses?`,
+                              confirmLabel: "Delete Form",
+                              tone: "danger",
+                            });
+                            if (!ok) return;
+                            deleteMutation.mutate(f._id);
                           }}
                           className="inline-flex items-center h-7 px-2 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
                           title="Delete form"
@@ -520,10 +523,16 @@ export function FormsManager() {
                         <button
                           type="button"
                           disabled={deleteSubmissionMutation.isPending}
-                          onClick={() => {
-                            if (window.confirm("Delete this form response?")) {
-                              deleteSubmissionMutation.mutate(sub._id);
-                            }
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: "Delete Form Response",
+                              description:
+                                "Permanently remove this submitted response?",
+                              confirmLabel: "Delete",
+                              tone: "danger",
+                            });
+                            if (!ok) return;
+                            deleteSubmissionMutation.mutate(sub._id);
                           }}
                           className="p-1 rounded text-rose-600 hover:bg-rose-50"
                           title="Delete response"

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowRight, Tag, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi } from "@/lib/api";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 export type PipelineStage =
   | "new_inquiry"
@@ -62,6 +63,7 @@ function inferStage(c: PipelineContact): PipelineStage {
 export function PipelineBoard({ contacts }: { contacts: PipelineContact[] }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
 
   const moveMutation = useMutation({
     mutationFn: async ({
@@ -191,14 +193,15 @@ export function PipelineBoard({ contacts }: { contacts: PipelineContact[] }) {
                           <button
                             type="button"
                             disabled={deleteContactMutation.isPending}
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `Delete ${c.name || c.email} permanently?`,
-                                )
-                              ) {
-                                deleteContactMutation.mutate(c._id);
-                              }
+                            onClick={async () => {
+                              const ok = await confirm({
+                                title: "Delete Contact",
+                                description: `Permanently delete ${c.name || c.email} and all associated records?`,
+                                confirmLabel: "Delete Contact",
+                                tone: "danger",
+                              });
+                              if (!ok) return;
+                              deleteContactMutation.mutate(c._id);
                             }}
                             className="inline-flex items-center gap-1 text-[11px] text-rose-600 hover:text-rose-800"
                             title="Delete contact"

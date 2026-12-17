@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi, clearAdminToken, getAdminToken } from "@/lib/api";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
   EmailComposerModal,
   type EmailTarget,
@@ -119,6 +120,7 @@ export default function AdminContactProfile() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
 
   const [authReady, setAuthReady] = useState(false);
   const [newNoteText, setNewNoteText] = useState("");
@@ -400,14 +402,15 @@ export default function AdminContactProfile() {
             <button
               type="button"
               disabled={deleteContactMutation.isPending}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Permanently delete ${contact.name || contact.email}? This cannot be undone.`,
-                  )
-                ) {
-                  deleteContactMutation.mutate();
-                }
+              onClick={async () => {
+                const ok = await confirm({
+                  title: "Delete Contact",
+                  description: `Permanently delete ${contact.name || contact.email} and all their records? This cannot be undone.`,
+                  confirmLabel: "Delete Contact",
+                  tone: "danger",
+                });
+                if (!ok) return;
+                deleteContactMutation.mutate();
               }}
               className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1.5 text-xs font-medium transition"
               title="Delete contact"
@@ -811,14 +814,15 @@ export default function AdminContactProfile() {
                                 <button
                                   type="button"
                                   disabled={deleteBookingMutation.isPending}
-                                  onClick={() => {
-                                    if (
-                                      window.confirm(
-                                        `Delete booking "${b.service}"?`,
-                                      )
-                                    ) {
-                                      deleteBookingMutation.mutate(ref);
-                                    }
+                                  onClick={async () => {
+                                    const ok = await confirm({
+                                      title: "Delete Booking",
+                                      description: `Permanently delete booking "${b.service}"?`,
+                                      confirmLabel: "Delete",
+                                      tone: "danger",
+                                    });
+                                    if (!ok) return;
+                                    deleteBookingMutation.mutate(ref);
                                   }}
                                   className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 px-2 py-1 text-[11px]"
                                   title="Delete booking"
@@ -833,12 +837,19 @@ export default function AdminContactProfile() {
                                     disabled={
                                       updatePaymentStatusMutation.isPending
                                     }
-                                    onClick={() =>
+                                    onClick={async () => {
+                                      const ok = await confirm({
+                                        title: "Approve Booking Payment",
+                                        description: `Confirm ₦${(b.amountPaid || 0).toLocaleString()} payment for "${b.service}"?\nThis updates revenue and emails the client.`,
+                                        confirmLabel: "Approve Payment",
+                                        tone: "success",
+                                      });
+                                      if (!ok) return;
                                       updatePaymentStatusMutation.mutate({
                                         reference: ref,
                                         paymentStatus: "approved",
-                                      })
-                                    }
+                                      });
+                                    }}
                                     className="inline-flex items-center gap-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 text-[11px] font-medium"
                                   >
                                     <Check className="w-3 h-3" /> Approve
@@ -848,12 +859,19 @@ export default function AdminContactProfile() {
                                     disabled={
                                       updatePaymentStatusMutation.isPending
                                     }
-                                    onClick={() =>
+                                    onClick={async () => {
+                                      const ok = await confirm({
+                                        title: "Reject Booking Payment",
+                                        description: `Mark payment (${ref}) as rejected?`,
+                                        confirmLabel: "Reject",
+                                        tone: "danger",
+                                      });
+                                      if (!ok) return;
                                       updatePaymentStatusMutation.mutate({
                                         reference: ref,
                                         paymentStatus: "rejected",
-                                      })
-                                    }
+                                      });
+                                    }}
                                     className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1 text-[11px] font-medium"
                                   >
                                     Reject
@@ -936,13 +954,19 @@ export default function AdminContactProfile() {
                               </span>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  if (window.confirm("Delete this clinical note?")) {
-                                    deleteSubitemMutation.mutate({
-                                      segment: "notes",
-                                      index: origIdx,
-                                    });
-                                  }
+                                onClick={async () => {
+                                  const ok = await confirm({
+                                    title: "Delete Clinical Note",
+                                    description:
+                                      "Permanently remove this clinical note?",
+                                    confirmLabel: "Delete",
+                                    tone: "danger",
+                                  });
+                                  if (!ok) return;
+                                  deleteSubitemMutation.mutate({
+                                    segment: "notes",
+                                    index: origIdx,
+                                  });
                                 }}
                                 className="text-rose-600 hover:text-rose-800"
                                 title="Delete note"
@@ -1046,13 +1070,19 @@ export default function AdminContactProfile() {
                             </span>
                             <button
                               type="button"
-                              onClick={() => {
-                                if (window.confirm("Delete this activity?")) {
-                                  deleteSubitemMutation.mutate({
-                                    segment: "activities",
-                                    index: origIdx,
-                                  });
-                                }
+                              onClick={async () => {
+                                const ok = await confirm({
+                                  title: "Delete Activity",
+                                  description:
+                                    "Permanently remove this activity entry?",
+                                  confirmLabel: "Delete",
+                                  tone: "danger",
+                                });
+                                if (!ok) return;
+                                deleteSubitemMutation.mutate({
+                                  segment: "activities",
+                                  index: origIdx,
+                                });
                               }}
                               className="text-rose-600 hover:text-rose-800"
                               title="Delete activity"
@@ -1096,13 +1126,19 @@ export default function AdminContactProfile() {
                             </span>
                             <button
                               type="button"
-                              onClick={() => {
-                                if (window.confirm("Delete this inquiry?")) {
-                                  deleteSubitemMutation.mutate({
-                                    segment: "inquiries",
-                                    index: origIdx,
-                                  });
-                                }
+                              onClick={async () => {
+                                const ok = await confirm({
+                                  title: "Delete Inquiry",
+                                  description:
+                                    "Permanently remove this inquiry record?",
+                                  confirmLabel: "Delete",
+                                  tone: "danger",
+                                });
+                                if (!ok) return;
+                                deleteSubitemMutation.mutate({
+                                  segment: "inquiries",
+                                  index: origIdx,
+                                });
                               }}
                               className="text-rose-600 hover:text-rose-800"
                               title="Delete inquiry"
@@ -1158,13 +1194,19 @@ export default function AdminContactProfile() {
                               </span>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  if (window.confirm("Delete this email log?")) {
-                                    deleteSubitemMutation.mutate({
-                                      segment: "emails",
-                                      index: origIdx,
-                                    });
-                                  }
+                                onClick={async () => {
+                                  const ok = await confirm({
+                                    title: "Delete Email Log",
+                                    description:
+                                      "Permanently remove this sent email log?",
+                                    confirmLabel: "Delete",
+                                    tone: "danger",
+                                  });
+                                  if (!ok) return;
+                                  deleteSubitemMutation.mutate({
+                                    segment: "emails",
+                                    index: origIdx,
+                                  });
                                 }}
                                 className="text-rose-600 hover:text-rose-800"
                                 title="Delete email log"

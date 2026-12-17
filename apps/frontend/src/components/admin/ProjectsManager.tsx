@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi } from "@/lib/api";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 export type ProjectStatus =
   | "draft"
@@ -120,6 +121,7 @@ function getApiError(err: any, fallback: string): string {
 
 export function ProjectsManager({ search }: { search: string }) {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const [statusFilter, setStatusFilter] = useState<ProjectStatus | "all">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -325,14 +327,15 @@ export function ProjectsManager({ search }: { search: string }) {
                           <button
                             type="button"
                             disabled={deleteProjectMutation.isPending}
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `Delete project "${project.name}" permanently?`,
-                                )
-                              ) {
-                                deleteProjectMutation.mutate(project._id);
-                              }
+                            onClick={async () => {
+                              const ok = await confirm({
+                                title: "Delete Project",
+                                description: `Permanently delete project "${project.name}" and all its goals, expenses, and donations?`,
+                                confirmLabel: "Delete Project",
+                                tone: "danger",
+                              });
+                              if (!ok) return;
+                              deleteProjectMutation.mutate(project._id);
                             }}
                             className="inline-flex items-center h-7 px-2 rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition"
                             title="Delete project"
@@ -568,6 +571,8 @@ function ProjectDetailWorkspace({
   const [donationRef, setDonationRef] = useState("");
   const [donationNote, setDonationNote] = useState("");
   const [anonymous, setAnonymous] = useState(false);
+
+  const confirm = useConfirm();
 
   // Enforced status modal state
   const [statusModal, setStatusModal] = useState<
@@ -873,14 +878,15 @@ function ProjectDetailWorkspace({
             <button
               type="button"
               disabled={deleteProjectMutation.isPending}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Permanently delete "${project.name}"? This cannot be undone.`,
-                  )
-                ) {
-                  deleteProjectMutation.mutate();
-                }
+              onClick={async () => {
+                const ok = await confirm({
+                  title: "Delete Project",
+                  description: `Permanently delete "${project.name}"? This cannot be undone.`,
+                  confirmLabel: "Delete Project",
+                  tone: "danger",
+                });
+                if (!ok) return;
+                deleteProjectMutation.mutate();
               }}
               className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-card text-red-600 px-4 py-2 text-xs font-medium hover:bg-red-50 transition"
             >
@@ -1399,12 +1405,19 @@ function ProjectDetailWorkspace({
                         <button
                           type="button"
                           disabled={updateDonationStatusMutation.isPending}
-                          onClick={() =>
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: "Approve Cause Donation",
+                              description: `Confirm donation of ₦${d.amount.toLocaleString()} from ${d.donorName}?`,
+                              confirmLabel: "Approve Donation",
+                              tone: "success",
+                            });
+                            if (!ok) return;
                             updateDonationStatusMutation.mutate({
                               donationId: d._id,
                               paymentStatus: "approved",
-                            })
-                          }
+                            });
+                          }}
                           className="rounded-full bg-emerald-700 text-white px-2.5 py-0.5 text-[11px] font-medium hover:bg-emerald-800 transition"
                         >
                           Approve
@@ -1412,12 +1425,19 @@ function ProjectDetailWorkspace({
                         <button
                           type="button"
                           disabled={updateDonationStatusMutation.isPending}
-                          onClick={() =>
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: "Reject Cause Donation",
+                              description: `Mark donation of ₦${d.amount.toLocaleString()} from ${d.donorName} as rejected?`,
+                              confirmLabel: "Reject",
+                              tone: "danger",
+                            });
+                            if (!ok) return;
                             updateDonationStatusMutation.mutate({
                               donationId: d._id,
                               paymentStatus: "rejected",
-                            })
-                          }
+                            });
+                          }}
                           className="rounded-full bg-red-100 text-red-700 px-2.5 py-0.5 text-[11px] font-medium hover:bg-red-200 transition"
                         >
                           Reject
@@ -1431,7 +1451,16 @@ function ProjectDetailWorkspace({
                     </span>
                     <button
                       type="button"
-                      onClick={() => removeDonationMutation.mutate(d._id)}
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: "Delete Donation Record",
+                          description: `Remove donation of ₦${d.amount.toLocaleString()} from ${d.donorName}?`,
+                          confirmLabel: "Delete",
+                          tone: "danger",
+                        });
+                        if (!ok) return;
+                        removeDonationMutation.mutate(d._id);
+                      }}
                       className="text-muted-foreground hover:text-red-600 p-1"
                     >
                       <Trash2 className="h-3.5 w-3.5" />

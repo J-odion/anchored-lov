@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { API_BASE_URL, adminApi } from "@/lib/api";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface AdminPaymentSettings {
   paymentMode: "bank_transfer" | "paystack";
@@ -479,6 +480,7 @@ interface TeamUser {
 
 function TeamAccountsSection() {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -572,10 +574,15 @@ function TeamAccountsSection() {
                       <button
                         type="button"
                         disabled={deleteMutation.isPending}
-                        onClick={() => {
-                          if (window.confirm(`Remove ${u.email} from team?`)) {
-                            deleteMutation.mutate(u.id);
-                          }
+                        onClick={async () => {
+                          const ok = await confirm({
+                            title: "Remove Team Account",
+                            description: `Revoke dashboard access for ${u.name} (${u.email})?`,
+                            confirmLabel: "Remove Account",
+                            tone: "danger",
+                          });
+                          if (!ok) return;
+                          deleteMutation.mutate(u.id);
                         }}
                         className="inline-flex items-center gap-1 text-rose-600 hover:text-rose-800 text-[11px] font-medium"
                       >

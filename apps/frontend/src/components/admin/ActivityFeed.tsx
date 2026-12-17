@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi } from "@/lib/api";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface GlobalActivity {
   id: string;
@@ -37,6 +38,7 @@ interface SimpleContact {
 export function ActivityFeed({ contacts }: { contacts: SimpleContact[] }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
 
   const [contactId, setContactId] = useState("");
   const [type, setType] = useState<"note" | "call" | "whatsapp" | "meeting">(
@@ -256,14 +258,19 @@ export function ActivityFeed({ contacts }: { contacts: SimpleContact[] }) {
                         </span>
                         <button
                           type="button"
-                          onClick={(e) => {
+                          onClick={async (e) => {
                             e.stopPropagation();
-                            if (window.confirm("Delete this activity entry?")) {
-                              deleteActivityMutation.mutate({
-                                contactId: act.contactId,
-                                index: act.activityIndex,
-                              });
-                            }
+                            const ok = await confirm({
+                              title: "Delete Activity",
+                              description: `Remove "${act.subject}" from the activity log?`,
+                              confirmLabel: "Delete",
+                              tone: "danger",
+                            });
+                            if (!ok) return;
+                            deleteActivityMutation.mutate({
+                              contactId: act.contactId,
+                              index: act.activityIndex,
+                            });
                           }}
                           className="p-1 rounded text-rose-600 hover:bg-rose-50"
                           title="Delete activity"

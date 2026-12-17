@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Routes, Route, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
+import { ConfirmDialogProvider } from "./components/ui/confirm-dialog";
 import Layout, { NotFoundComponent } from "./Layout";
 import Home from "./routes/index";
 import About from "./routes/about";
@@ -36,7 +37,7 @@ function RouteFallback() {
 
 export default function App() {
   return (
-    <>
+    <ConfirmDialogProvider>
       <ScrollToTop />
       <Routes>
         <Route
@@ -90,6 +91,6 @@ export default function App() {
           <Route path="*" element={<NotFoundComponent />} />
         </Route>
       </Routes>
-    </>
+    </ConfirmDialogProvider>
   );
 }

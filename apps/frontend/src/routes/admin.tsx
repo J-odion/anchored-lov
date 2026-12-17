@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi, clearAdminToken, getAdminToken } from "@/lib/api";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
   AdminShell,
   type AdminSection,
@@ -144,6 +145,7 @@ function buildWhatsappUrl(phone?: string): string | null {
 export default function AdminDashboard() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
 
   const [authStatus, setAuthStatus] = useState<"checking" | "authenticated">(
     "checking",
@@ -428,7 +430,18 @@ export default function AdminDashboard() {
     );
   }, [clients, projects]);
 
-  const handleApproveItem = (item: ApprovalItem) => {
+  const handleApproveItem = async (item: ApprovalItem) => {
+    const ok = await confirm({
+      title:
+        item.kind === "booking"
+          ? "Approve Booking Payment"
+          : "Approve Cause Donation",
+      description: `Confirm payment of ₦${item.amount.toLocaleString()} for "${item.title}"?\nRef: ${item.reference}\n\nThis updates Collected Revenue${item.kind === "booking" ? " and sends a confirmation email to the client." : "."}`,
+      confirmLabel: "Approve Payment",
+      tone: "success",
+    });
+    if (!ok) return;
+
     if (item.kind === "booking" && item.contactId) {
       updatePaymentStatusMutation.mutate({
         contactId: item.contactId,
@@ -444,7 +457,18 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleRejectItem = (item: ApprovalItem) => {
+  const handleRejectItem = async (item: ApprovalItem) => {
+    const ok = await confirm({
+      title:
+        item.kind === "booking"
+          ? "Reject Booking Payment"
+          : "Reject Cause Donation",
+      description: `Mark ₦${item.amount.toLocaleString()} (${item.reference}) as rejected?`,
+      confirmLabel: "Reject",
+      tone: "danger",
+    });
+    if (!ok) return;
+
     if (item.kind === "booking" && item.contactId) {
       updatePaymentStatusMutation.mutate({
         contactId: item.contactId,
@@ -1093,13 +1117,20 @@ export default function AdminDashboard() {
                                   disabled={
                                     updatePaymentStatusMutation.isPending
                                   }
-                                  onClick={() =>
+                                  onClick={async () => {
+                                    const ok = await confirm({
+                                      title: "Approve Booking Payment",
+                                      description: `Confirm ₦${row.amount.toLocaleString()} payment from ${row.name} for "${row.service}"?\nThis updates Collected Revenue and sends a confirmation email.`,
+                                      confirmLabel: "Approve Payment",
+                                      tone: "success",
+                                    });
+                                    if (!ok) return;
                                     updatePaymentStatusMutation.mutate({
                                       contactId: row.contactId,
                                       reference: row.reference!,
                                       paymentStatus: "approved",
-                                    })
-                                  }
+                                    });
+                                  }}
                                   className="inline-flex items-center h-6 px-2 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-medium transition"
                                 >
                                   <Check className="w-3 h-3 mr-1" /> Approve
@@ -1151,17 +1182,18 @@ export default function AdminDashboard() {
                                 <button
                                   type="button"
                                   disabled={deleteBookingMutation.isPending}
-                                  onClick={() => {
-                                    if (
-                                      window.confirm(
-                                        `Delete booking "${row.service}" for ${row.name}?`,
-                                      )
-                                    ) {
-                                      deleteBookingMutation.mutate({
-                                        contactId: row.contactId,
-                                        reference: row.reference!,
-                                      });
-                                    }
+                                  onClick={async () => {
+                                    const ok = await confirm({
+                                      title: "Delete Booking",
+                                      description: `Permanently delete "${row.service}" booking for ${row.name}? This action cannot be undone.`,
+                                      confirmLabel: "Delete",
+                                      tone: "danger",
+                                    });
+                                    if (!ok) return;
+                                    deleteBookingMutation.mutate({
+                                      contactId: row.contactId,
+                                      reference: row.reference!,
+                                    });
                                   }}
                                   className="inline-flex items-center h-6 px-1.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition"
                                   title="Delete booking"
@@ -1481,13 +1513,20 @@ export default function AdminDashboard() {
                                     disabled={
                                       updatePaymentStatusMutation.isPending
                                     }
-                                    onClick={() =>
+                                    onClick={async () => {
+                                      const ok = await confirm({
+                                        title: "Approve Booking Payment",
+                                        description: `Confirm ₦${(latest.amountPaid || 0).toLocaleString()} payment from ${client.name || client.email}?`,
+                                        confirmLabel: "Approve Payment",
+                                        tone: "success",
+                                      });
+                                      if (!ok) return;
                                       updatePaymentStatusMutation.mutate({
                                         contactId: client._id,
                                         reference: latest.paystackReference!,
                                         paymentStatus: "approved",
-                                      })
-                                    }
+                                      });
+                                    }}
                                     className="inline-flex items-center h-6 px-2 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-medium"
                                   >
                                     <Check className="w-3 h-3 mr-1" /> Approve
@@ -1522,14 +1561,15 @@ export default function AdminDashboard() {
                               <button
                                 type="button"
                                 disabled={deleteContactMutation.isPending}
-                                onClick={() => {
-                                  if (
-                                    window.confirm(
-                                      `Delete client "${client.name || client.email}" permanently?`,
-                                    )
-                                  ) {
-                                    deleteContactMutation.mutate(client._id);
-                                  }
+                                onClick={async () => {
+                                  const ok = await confirm({
+                                    title: "Delete Client",
+                                    description: `Permanently delete client "${client.name || client.email}" and all associated records?`,
+                                    confirmLabel: "Delete Client",
+                                    tone: "danger",
+                                  });
+                                  if (!ok) return;
+                                  deleteContactMutation.mutate(client._id);
                                 }}
                                 className="inline-flex items-center h-6 px-1.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
                                 title="Delete client"
@@ -1689,14 +1729,15 @@ export default function AdminDashboard() {
                               <button
                                 type="button"
                                 disabled={deleteContactMutation.isPending}
-                                onClick={() => {
-                                  if (
-                                    window.confirm(
-                                      `Delete lead "${lead.name || lead.email}" permanently?`,
-                                    )
-                                  ) {
-                                    deleteContactMutation.mutate(lead._id);
-                                  }
+                                onClick={async () => {
+                                  const ok = await confirm({
+                                    title: "Delete Lead",
+                                    description: `Permanently delete lead "${lead.name || lead.email}"?`,
+                                    confirmLabel: "Delete Lead",
+                                    tone: "danger",
+                                  });
+                                  if (!ok) return;
+                                  deleteContactMutation.mutate(lead._id);
                                 }}
                                 className="inline-flex items-center h-6 px-1.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
                                 title="Delete lead"
@@ -1879,14 +1920,15 @@ export default function AdminDashboard() {
                             <button
                               type="button"
                               disabled={deleteContactMutation.isPending}
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    `Delete subscriber "${sub.email}" permanently?`,
-                                  )
-                                ) {
-                                  deleteContactMutation.mutate(sub._id);
-                                }
+                              onClick={async () => {
+                                const ok = await confirm({
+                                  title: "Delete Subscriber",
+                                  description: `Permanently delete subscriber "${sub.email}"?`,
+                                  confirmLabel: "Delete Subscriber",
+                                  tone: "danger",
+                                });
+                                if (!ok) return;
+                                deleteContactMutation.mutate(sub._id);
                               }}
                               className="inline-flex items-center h-6 px-1.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
                               title="Delete subscriber"
