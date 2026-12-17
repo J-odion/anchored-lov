@@ -237,6 +237,88 @@ export default function Book() {
           <h2 className="font-display text-3xl">Schedule your consultation</h2>
           <p className="text-sm text-muted-foreground mt-2">Fields marked * are required.</p>
 
+          {selectedCatalogMatch && (
+            <div className="mt-6 rounded-2xl bg-maroon/[0.04] border border-maroon/20 p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-maroon">
+                    <Sparkles className="h-3.5 w-3.5 text-ember" />
+                    Selected Service
+                  </div>
+                  <h3 className="font-display text-2xl text-foreground mt-1">
+                    {selectedCatalogMatch.service.title}
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                    {selectedCatalogMatch.service.description}
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="font-display text-2xl font-semibold text-maroon">
+                    {selectedCatalogMatch.pkg.displayPrice}
+                  </div>
+                  <div className="text-xs font-mono text-muted-foreground">
+                    ₦{amountInNgn.toLocaleString()}
+                  </div>
+                  <div className="mt-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <Clock className="h-3 w-3 text-ember" />
+                    {selectedCatalogMatch.service.duration}
+                  </div>
+                </div>
+              </div>
+
+              {selectedCatalogMatch.service.packages.length > 1 && (
+                <div className="pt-3 border-t border-maroon/10">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+                    Choose Package
+                  </div>
+                  <div className="grid sm:grid-cols-3 gap-2">
+                    {selectedCatalogMatch.service.packages.map((pkg) => {
+                      const active = selectedServiceName === pkg.bookingKey;
+                      return (
+                        <button
+                          key={pkg.bookingKey}
+                          type="button"
+                          onClick={() =>
+                            setValue("service", pkg.bookingKey, {
+                              shouldValidate: true,
+                            })
+                          }
+                          className={`text-left rounded-xl border px-3 py-2 text-xs transition ${
+                            active
+                              ? "bg-maroon text-cream border-maroon shadow-xs"
+                              : "bg-card border-border/70 text-foreground hover:border-maroon/40"
+                          }`}
+                        >
+                          <div className="font-semibold">{pkg.label}</div>
+                          <div
+                            className={`text-[11px] mt-0.5 ${
+                              active ? "text-cream/85" : "text-muted-foreground"
+                            }`}
+                          >
+                            {pkg.displayPrice}
+                            {pkg.savings ? ` · ${pkg.savings}` : ""}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-3 border-t border-maroon/10 grid sm:grid-cols-2 gap-1.5">
+                {selectedCatalogMatch.service.benefits.slice(0, 4).map((b) => (
+                  <div
+                    key={b}
+                    className="flex items-center gap-1.5 text-xs text-foreground/80"
+                  >
+                    <Check className="h-3.5 w-3.5 text-ember shrink-0" />
+                    <span>{b}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="mt-8 grid sm:grid-cols-2 gap-5">
             <F label="Full name *" register={register("name")} error={errors.name?.message} />
             <F label="Email *" type="email" register={register("email")} error={errors.email?.message} />

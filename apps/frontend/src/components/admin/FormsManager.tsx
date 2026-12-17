@@ -106,6 +106,17 @@ export function FormsManager() {
     },
   });
 
+  const deleteSubmissionMutation = useMutation({
+    mutationFn: async (submissionId: string) =>
+      (await adminApi.delete(`/crm/forms/submissions/${submissionId}`)).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "form-submissions"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "forms"] });
+      toast.success("Response deleted");
+    },
+    onError: () => toast.error("Failed to delete response"),
+  });
+
   const copyLink = (slug: string) => {
     const url = `${window.location.origin}/forms/${slug}`;
     navigator.clipboard.writeText(url);
@@ -426,20 +437,22 @@ export function FormsManager() {
                         >
                           <Edit2 className="w-3 h-3" />
                         </button>
-                        {!f.isSystem && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (window.confirm(`Delete form "${f.title}"?`)) {
-                                deleteMutation.mutate(f._id);
-                              }
-                            }}
-                            className="inline-flex items-center h-7 px-2 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
-                            title="Delete"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Delete form "${f.title}" and all its responses?`,
+                              )
+                            ) {
+                              deleteMutation.mutate(f._id);
+                            }
+                          }}
+                          className="inline-flex items-center h-7 px-2 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
+                          title="Delete form"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -498,11 +511,26 @@ export function FormsManager() {
                           </span>
                         )}
                       </div>
-                      <span className="font-mono text-[11px] text-slate-400">
-                        {sub.createdAt
-                          ? format(new Date(sub.createdAt), "MMM d, yyyy p")
-                          : ""}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[11px] text-slate-400">
+                          {sub.createdAt
+                            ? format(new Date(sub.createdAt), "MMM d, yyyy p")
+                            : ""}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={deleteSubmissionMutation.isPending}
+                          onClick={() => {
+                            if (window.confirm("Delete this form response?")) {
+                              deleteSubmissionMutation.mutate(sub._id);
+                            }
+                          }}
+                          className="p-1 rounded text-rose-600 hover:bg-rose-50"
+                          title="Delete response"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                     <div className="space-y-1.5 text-xs">
                       {Object.entries(sub.answers || {}).map(([k, v]) => {

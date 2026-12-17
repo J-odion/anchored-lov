@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Calendar, Link2, Mail } from "lucide-react";
+import { Calendar, Link2, Mail, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi } from "@/lib/api";
 import type { EmailTarget } from "./EmailComposerModal";
@@ -19,7 +19,7 @@ export interface ScheduledSession {
   sessionType: string;
   preferredDate: string;
   preferredTime?: string;
-  paymentStatus: "approved" | "pending" | "rejected";
+  paymentStatus: "approved" | "pending" | "rejected" | "refunded";
   sessionStatus?: SessionStatus;
   meetingLink?: string;
   needs?: string;
@@ -61,6 +61,26 @@ export function SessionsView({
       toast.success("Session updated");
     },
     onError: () => toast.error("Failed to update session"),
+  });
+
+  const deleteBookingMutation = useMutation({
+    mutationFn: async ({
+      contactId,
+      reference,
+    }: {
+      contactId: string;
+      reference: string;
+    }) =>
+      (
+        await adminApi.delete(
+          `/crm/contacts/${contactId}/bookings/${encodeURIComponent(reference)}`,
+        )
+      ).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
+      toast.success("Booking deleted");
+    },
+    onError: () => toast.error("Failed to delete booking"),
   });
 
   if (sessions.length === 0) {
@@ -179,22 +199,46 @@ export function SessionsView({
                   className="py-3 px-4 text-right whitespace-nowrap"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onEmailClient({
-                        email: s.clientEmail,
-                        name: s.clientName,
-                        service: s.service,
-                        preferredDate: s.preferredDate,
-                        preferredTime: s.preferredTime,
-                      })
-                    }
-                    className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-medium"
-                  >
-                    <Mail className="h-3 w-3" />
-                    Send Link
-                  </button>
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onEmailClient({
+                          email: s.clientEmail,
+                          name: s.clientName,
+                          service: s.service,
+                          preferredDate: s.preferredDate,
+                          preferredTime: s.preferredTime,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-medium"
+                    >
+                      <Mail className="h-3 w-3" />
+                      Send Link
+                    </button>
+                    {s.reference && (
+                      <button
+                        type="button"
+                        disabled={deleteBookingMutation.isPending}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Delete session booking for ${s.clientName}?`,
+                            )
+                          ) {
+                            deleteBookingMutation.mutate({
+                              contactId: s.contactId,
+                              reference: s.reference!,
+                            });
+                          }
+                        }}
+                        className="inline-flex items-center h-7 px-2 rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
+                        title="Delete booking"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}

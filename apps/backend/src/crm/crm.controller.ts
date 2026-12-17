@@ -22,6 +22,7 @@ import {
   AddActivityDto,
   CreateBookingIntentDto,
   ImportContactsDto,
+  RefundBookingDto,
   SendCampaignDto,
   SubmitFormDto,
   UpdateBookingSessionDto,
@@ -153,6 +154,67 @@ export class CrmController {
   }
 
   @UseGuards(AdminGuard)
+  @Post('contacts/:id/bookings/refund')
+  async refundBooking(
+    @Param('id') id: string,
+    @Body() dto: RefundBookingDto,
+    @Req() req: any,
+  ) {
+    return this.crmService.refundBooking(
+      id,
+      dto,
+      req.adminUser?.name || req.adminUser?.email || 'Admin',
+    );
+  }
+
+  @UseGuards(AdminGuard)
+  @Delete('contacts/:id/bookings/:reference')
+  async deleteBooking(
+    @Param('id') id: string,
+    @Param('reference') reference: string,
+  ) {
+    return this.crmService.deleteBooking(id, decodeURIComponent(reference));
+  }
+
+  @UseGuards(AdminGuard)
+  @Delete('contacts/:id/inquiries/:index')
+  async deleteInquiry(@Param('id') id: string, @Param('index') index: string) {
+    return this.crmService.deleteContactSubitem(id, 'inquiries', Number(index));
+  }
+
+  @UseGuards(AdminGuard)
+  @Delete('contacts/:id/notes/:index')
+  async deleteClinicalNote(
+    @Param('id') id: string,
+    @Param('index') index: string,
+  ) {
+    return this.crmService.deleteContactSubitem(
+      id,
+      'clinicalNotes',
+      Number(index),
+    );
+  }
+
+  @UseGuards(AdminGuard)
+  @Delete('contacts/:id/activities/:index')
+  async deleteActivity(
+    @Param('id') id: string,
+    @Param('index') index: string,
+  ) {
+    return this.crmService.deleteContactSubitem(
+      id,
+      'activities',
+      Number(index),
+    );
+  }
+
+  @UseGuards(AdminGuard)
+  @Delete('contacts/:id/emails/:index')
+  async deleteEmailLog(@Param('id') id: string, @Param('index') index: string) {
+    return this.crmService.deleteContactSubitem(id, 'emailLogs', Number(index));
+  }
+
+  @UseGuards(AdminGuard)
   @Patch('contacts/:id/bookings/session')
   async updateBookingSession(
     @Param('id') id: string,
@@ -227,6 +289,12 @@ export class CrmController {
   }
 
   @UseGuards(AdminGuard)
+  @Delete('campaigns/:id')
+  async deleteCampaign(@Param('id') id: string) {
+    return this.crmService.deleteCampaign(id);
+  }
+
+  @UseGuards(AdminGuard)
   @Post('reminders/send')
   async sendReminders(@Req() req: any) {
     return this.crmService.sendUpcomingSessionReminders(
@@ -264,5 +332,11 @@ export class CrmController {
   @Get('forms/:id/submissions')
   async getFormSubmissions(@Param('id') id: string) {
     return this.crmService.getFormSubmissions(id);
+  }
+
+  @UseGuards(AdminGuard)
+  @Delete('forms/submissions/:submissionId')
+  async deleteFormSubmission(@Param('submissionId') submissionId: string) {
+    return this.crmService.deleteFormSubmission(submissionId);
   }
 }

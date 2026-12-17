@@ -23,7 +23,9 @@ import {
   Mail,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
+  Trash2,
   TrendingUp,
   Upload,
   UserPlus,
@@ -52,6 +54,10 @@ import {
   EmailComposerModal,
   type EmailTarget,
 } from "@/components/admin/EmailComposerModal";
+import {
+  RefundModal,
+  type RefundTarget,
+} from "@/components/admin/RefundModal";
 import {
   exportCsv,
   FinanceLedger,
@@ -87,7 +93,7 @@ interface Booking {
   needs?: string;
   paystackReference?: string;
   paymentMethod?: "paystack" | "bank_transfer";
-  paymentStatus?: "pending" | "approved" | "rejected" | "no_payment";
+  paymentStatus?: "pending" | "approved" | "rejected" | "no_payment" | "refunded";
   sessionStatus?: SessionStatus;
   meetingLink?: string;
   transferNote?: string;
@@ -147,9 +153,10 @@ export default function AdminDashboard() {
   const [activeSection, setActiveSection] = useState<AdminSection>("dashboard");
   const [search, setSearch] = useState("");
   const [txFilter, setTxFilter] = useState<
-    "all" | "approved" | "pending" | "no_payment" | "rejected"
+    "all" | "approved" | "pending" | "no_payment" | "refunded" | "rejected"
   >("all");
   const [emailTarget, setEmailTarget] = useState<EmailTarget | null>(null);
+  const [refundTarget, setRefundTarget] = useState<RefundTarget | null>(null);
   const [showAddContact, setShowAddContact] = useState(false);
   const [showCsvImport, setShowCsvImport] = useState(false);
 
@@ -338,6 +345,36 @@ export default function AdminDashboard() {
     onError: () => toast.error("Failed to update donation status"),
   });
 
+  const deleteContactMutation = useMutation({
+    mutationFn: async (id: string) =>
+      (await adminApi.delete(`/crm/contacts/${id}`)).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
+      toast.success("Contact deleted");
+    },
+    onError: () => toast.error("Failed to delete contact"),
+  });
+
+  const deleteBookingMutation = useMutation({
+    mutationFn: async ({
+      contactId,
+      reference,
+    }: {
+      contactId: string;
+      reference: string;
+    }) =>
+      (
+        await adminApi.delete(
+          `/crm/contacts/${contactId}/bookings/${encodeURIComponent(reference)}`,
+        )
+      ).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
+      toast.success("Booking deleted");
+    },
+    onError: () => toast.error("Failed to delete booking"),
+  });
+
   const refreshAll = () => {
     queryClient.invalidateQueries({ queryKey: ["admin"] });
     toast.success("Dashboard refreshed");
@@ -444,7 +481,7 @@ export default function AdminDashboard() {
       preferredDate?: string;
       preferredTime?: string;
       amount: number;
-      status: "approved" | "pending" | "rejected" | "no_payment";
+      status: "approved" | "pending" | "rejected" | "no_payment" | "refunded";
       reference?: string;
       createdAt?: string;
     }[] = [];
@@ -515,7 +552,7 @@ export default function AdminDashboard() {
       email: string;
       purpose: string;
       amount: number;
-      status: "approved" | "pending" | "rejected" | "no_payment";
+      status: "approved" | "pending" | "rejected" | "no_payment" | "refunded";
       reference: string;
       contactId?: string;
     }[] = [];
@@ -613,6 +650,7 @@ export default function AdminDashboard() {
       approved: txList.filter((t) => t.status === "approved").length,
       pending: txList.filter((t) => t.status === "pending").length,
       no_payment: txList.filter((t) => t.status === "no_payment").length,
+      refunded: txList.filter((t) => t.status === "refunded").length,
       rejected: txList.filter((t) => t.status === "rejected").length,
     };
 
@@ -786,7 +824,7 @@ export default function AdminDashboard() {
   };
 
   const renderStatusBadge = (
-    status: "approved" | "pending" | "rejected" | "no_payment",
+    status: "approved" | "pending" | "rejected" | "no_payment" | "refunded",
   ) => {
     switch (status) {
       case "approved":
@@ -805,6 +843,12 @@ export default function AdminDashboard() {
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-300">
             <Clock className="w-3 h-3 text-slate-500" /> No payment
+          </span>
+        );
+      case "refunded":
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+            <RotateCcw className="w-3 h-3 text-purple-600" /> Refunded
           </span>
         );
       case "rejected":
@@ -1061,6 +1105,23 @@ export default function AdminDashboard() {
                                   <Check className="w-3 h-3 mr-1" /> Approve
                                 </button>
                               )}
+                              {row.status === "approved" && row.reference && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setRefundTarget({
+                                      contactId: row.contactId,
+                                      clientName: row.name,
+                                      service: row.service,
+                                      reference: row.reference!,
+                                      amountPaid: row.amount,
+                                    })
+                                  }
+                                  className="inline-flex items-center h-6 px-2 rounded border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 text-[11px] font-medium transition"
+                                >
+                                  <RotateCcw className="w-3 h-3 mr-1" /> Refund
+                                </button>
+                              )}
                               {waLink && (
                                 <a
                                   href={waLink}
@@ -1086,6 +1147,28 @@ export default function AdminDashboard() {
                               >
                                 Email
                               </button>
+                              {row.reference && (
+                                <button
+                                  type="button"
+                                  disabled={deleteBookingMutation.isPending}
+                                  onClick={() => {
+                                    if (
+                                      window.confirm(
+                                        `Delete booking "${row.service}" for ${row.name}?`,
+                                      )
+                                    ) {
+                                      deleteBookingMutation.mutate({
+                                        contactId: row.contactId,
+                                        reference: row.reference!,
+                                      });
+                                    }
+                                  }}
+                                  className="inline-flex items-center h-6 px-1.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition"
+                                  title="Delete booking"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1129,6 +1212,11 @@ export default function AdminDashboard() {
                       id: "no_payment",
                       label: `No payment (${txCounts.no_payment})`,
                       activeCls: "text-slate-800",
+                    },
+                    {
+                      id: "refunded",
+                      label: `Refunded (${txCounts.refunded})`,
+                      activeCls: "text-purple-700",
                     },
                     {
                       id: "rejected",
@@ -1431,6 +1519,23 @@ export default function AdminDashboard() {
                                 <Mail className="h-3 w-3" />
                                 Email
                               </button>
+                              <button
+                                type="button"
+                                disabled={deleteContactMutation.isPending}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `Delete client "${client.name || client.email}" permanently?`,
+                                    )
+                                  ) {
+                                    deleteContactMutation.mutate(client._id);
+                                  }
+                                }}
+                                className="inline-flex items-center h-6 px-1.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
+                                title="Delete client"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -1580,6 +1685,23 @@ export default function AdminDashboard() {
                               >
                                 <Mail className="h-3 w-3" />
                                 Email
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deleteContactMutation.isPending}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `Delete lead "${lead.name || lead.email}" permanently?`,
+                                    )
+                                  ) {
+                                    deleteContactMutation.mutate(lead._id);
+                                  }
+                                }}
+                                className="inline-flex items-center h-6 px-1.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
+                                title="Delete lead"
+                              >
+                                <Trash2 className="h-3 w-3" />
                               </button>
                             </div>
                           </td>
@@ -1740,19 +1862,38 @@ export default function AdminDashboard() {
                           className="py-3 px-4 text-right"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setEmailTarget({
-                                email: sub.email,
-                                name: sub.name,
-                              })
-                            }
-                            className="inline-flex items-center gap-1 h-6 px-2.5 rounded border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-medium"
-                          >
-                            <Mail className="h-3 w-3" />
-                            Email
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEmailTarget({
+                                  email: sub.email,
+                                  name: sub.name,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 h-6 px-2.5 rounded border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-medium"
+                            >
+                              <Mail className="h-3 w-3" />
+                              Email
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deleteContactMutation.isPending}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `Delete subscriber "${sub.email}" permanently?`,
+                                  )
+                                ) {
+                                  deleteContactMutation.mutate(sub._id);
+                                }
+                              }}
+                              className="inline-flex items-center h-6 px-1.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
+                              title="Delete subscriber"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1894,6 +2035,13 @@ export default function AdminDashboard() {
         target={emailTarget}
         onClose={() => setEmailTarget(null)}
         onSent={() => queryClient.invalidateQueries({ queryKey: ["admin"] })}
+      />
+
+      {/* Refund Modal */}
+      <RefundModal
+        target={refundTarget}
+        onClose={() => setRefundTarget(null)}
+        onRefunded={() => queryClient.invalidateQueries({ queryKey: ["admin"] })}
       />
     </AdminShell>
   );

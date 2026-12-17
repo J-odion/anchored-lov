@@ -148,6 +148,17 @@ export function ProjectsManager({ search }: { search: string }) {
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["admin", "projects"] });
 
+  const deleteProjectMutation = useMutation({
+    mutationFn: async (id: string) =>
+      (await adminApi.delete(`/projects/${id}`)).data,
+    onSuccess: () => {
+      invalidate();
+      toast.success("Project deleted");
+    },
+    onError: (err: any) =>
+      toast.error(getApiError(err, "Failed to delete project")),
+  });
+
   if (selectedProject) {
     return (
       <ProjectDetailWorkspace
@@ -303,13 +314,32 @@ export function ProjectsManager({ search }: { search: string }) {
                         className="py-3 px-4 text-right whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <button
-                          type="button"
-                          onClick={() => setSelectedId(project._id)}
-                          className="inline-flex items-center h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-medium transition"
-                        >
-                          Manage →
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedId(project._id)}
+                            className="inline-flex items-center h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-medium transition"
+                          >
+                            Manage →
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deleteProjectMutation.isPending}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Delete project "${project.name}" permanently?`,
+                                )
+                              ) {
+                                deleteProjectMutation.mutate(project._id);
+                              }
+                            }}
+                            className="inline-flex items-center h-7 px-2 rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition"
+                            title="Delete project"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

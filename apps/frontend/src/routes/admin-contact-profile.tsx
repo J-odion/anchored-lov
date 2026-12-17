@@ -17,6 +17,7 @@ import {
   MessageCircle,
   Phone,
   Plus,
+  RotateCcw,
   Tag,
   Trash2,
   UserCheck,
@@ -29,6 +30,10 @@ import {
   EmailComposerModal,
   type EmailTarget,
 } from "@/components/admin/EmailComposerModal";
+import {
+  RefundModal,
+  type RefundTarget,
+} from "@/components/admin/RefundModal";
 import { ContactProfileSkeleton } from "@/components/admin/AdminSkeleton";
 import type { PipelineStage } from "@/components/admin/PipelineBoard";
 
@@ -46,7 +51,10 @@ interface Booking {
   needs?: string;
   paystackReference?: string;
   paymentMethod?: "paystack" | "bank_transfer";
-  paymentStatus?: "pending" | "approved" | "rejected" | "no_payment";
+  paymentStatus?: "pending" | "approved" | "rejected" | "no_payment" | "refunded";
+  refundAmount?: number;
+  refundReason?: string;
+  refundedAt?: string;
   sessionStatus?:
     | "scheduled"
     | "completed"
@@ -115,6 +123,7 @@ export default function AdminContactProfile() {
   const [authReady, setAuthReady] = useState(false);
   const [newNoteText, setNewNoteText] = useState("");
   const [emailTarget, setEmailTarget] = useState<EmailTarget | null>(null);
+  const [refundTarget, setRefundTarget] = useState<RefundTarget | null>(null);
 
   // Edit Contact Modal state
   const [showEditModal, setShowEditModal] = useState(false);
@@ -261,6 +270,35 @@ export default function AdminContactProfile() {
       toast.success("Activity logged");
     },
     onError: () => toast.error("Failed to log activity"),
+  });
+
+  const deleteBookingMutation = useMutation({
+    mutationFn: async (reference: string) =>
+      (
+        await adminApi.delete(
+          `/crm/contacts/${id}/bookings/${encodeURIComponent(reference)}`,
+        )
+      ).data,
+    onSuccess: () => {
+      invalidateAll();
+      toast.success("Booking deleted");
+    },
+    onError: () => toast.error("Failed to delete booking"),
+  });
+
+  const deleteSubitemMutation = useMutation({
+    mutationFn: async ({
+      segment,
+      index,
+    }: {
+      segment: "notes" | "activities" | "inquiries" | "emails";
+      index: number;
+    }) => (await adminApi.delete(`/crm/contacts/${id}/${segment}/${index}`)).data,
+    onSuccess: () => {
+      invalidateAll();
+      toast.success("Record deleted");
+    },
+    onError: () => toast.error("Failed to delete record"),
   });
 
   const openEditModal = () => {
@@ -577,6 +615,10 @@ export default function AdminContactProfile() {
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
                                     <Clock className="w-3 h-3" /> Pending
                                   </span>
+                                ) : b.paymentStatus === "refunded" ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                                    <RotateCcw className="w-3 h-3" /> Refunded
+                                  </span>
                                 ) : b.paymentStatus === "no_payment" ? (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-300">
                                     <Clock className="w-3 h-3" /> No payment
@@ -744,6 +786,46 @@ export default function AdminContactProfile() {
                                   Manage Session
                                 </button>
                               )}
+                              {ref &&
+                                (!b.paymentStatus ||
+                                  b.paymentStatus === "approved") && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setRefundTarget({
+                                        contactId: contact._id,
+                                        clientName:
+                                          contact.name || contact.email,
+                                        service:
+                                          b.service || "Counseling Session",
+                                        reference: ref,
+                                        amountPaid: b.amountPaid || 0,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 px-2.5 py-1 text-[11px] font-medium"
+                                  >
+                                    <RotateCcw className="w-3 h-3" /> Refund
+                                  </button>
+                                )}
+                              {ref && (
+                                <button
+                                  type="button"
+                                  disabled={deleteBookingMutation.isPending}
+                                  onClick={() => {
+                                    if (
+                                      window.confirm(
+                                        `Delete booking "${b.service}"?`,
+                                      )
+                                    ) {
+                                      deleteBookingMutation.mutate(ref);
+                                    }
+                                  }}
+                                  className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 px-2 py-1 text-[11px]"
+                                  title="Delete booking"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
                               {b.paymentStatus === "pending" && ref && (
                                 <>
                                   <button
@@ -831,29 +913,50 @@ export default function AdminContactProfile() {
                   </p>
                 ) : (
                   <div className="space-y-3">
-                    {[...contact.clinicalNotes].reverse().map((note, idx) => (
-                      <div
-                        key={idx}
-                        className="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5"
-                      >
-                        <div className="flex items-center justify-between text-[11px] text-slate-500">
-                          <span className="font-semibold text-maroon">
-                            {note.author || "Counselor"}
-                          </span>
-                          <span className="font-mono">
-                            {note.createdAt
-                              ? format(
-                                  new Date(note.createdAt),
-                                  "MMM d, yyyy h:mm a",
-                                )
-                              : ""}
-                          </span>
+                    {[...contact.clinicalNotes].reverse().map((note, rIdx) => {
+                      const origIdx =
+                        (contact.clinicalNotes?.length || 0) - 1 - rIdx;
+                      return (
+                        <div
+                          key={rIdx}
+                          className="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5"
+                        >
+                          <div className="flex items-center justify-between text-[11px] text-slate-500">
+                            <span className="font-semibold text-maroon">
+                              {note.author || "Counselor"}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono">
+                                {note.createdAt
+                                  ? format(
+                                      new Date(note.createdAt),
+                                      "MMM d, yyyy h:mm a",
+                                    )
+                                  : ""}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (window.confirm("Delete this clinical note?")) {
+                                    deleteSubitemMutation.mutate({
+                                      segment: "notes",
+                                      index: origIdx,
+                                    });
+                                  }
+                                }}
+                                className="text-rose-600 hover:text-rose-800"
+                                title="Delete note"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                          <p className="text-xs text-slate-800 mt-1.5 whitespace-pre-wrap">
+                            {note.content}
+                          </p>
                         </div>
-                        <p className="text-xs text-slate-800 mt-1.5 whitespace-pre-wrap">
-                          {note.content}
-                        </p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -914,28 +1017,52 @@ export default function AdminContactProfile() {
                   </p>
                 ) : (
                   <div className="space-y-2.5">
-                    {[...contact.activities].reverse().map((act, idx) => (
-                      <div
-                        key={idx}
-                        className="rounded-lg bg-slate-50 border border-slate-200/80 p-3 flex items-start justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-slate-900 capitalize">
-                            [{act.type.replace("_", " ")}] {act.subject}
+                    {[...contact.activities].reverse().map((act, rIdx) => {
+                      const origIdx =
+                        (contact.activities?.length || 0) - 1 - rIdx;
+                      return (
+                        <div
+                          key={rIdx}
+                          className="rounded-lg bg-slate-50 border border-slate-200/80 p-3 flex items-start justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-900 capitalize">
+                              [{act.type.replace("_", " ")}] {act.subject}
+                            </div>
+                            {act.description && (
+                              <p className="text-xs text-slate-600 mt-0.5">
+                                {act.description}
+                              </p>
+                            )}
                           </div>
-                          {act.description && (
-                            <p className="text-xs text-slate-600 mt-0.5">
-                              {act.description}
-                            </p>
-                          )}
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[11px] font-mono text-slate-400">
+                              {act.createdAt
+                                ? format(
+                                    new Date(act.createdAt),
+                                    "MMM d, h:mm a",
+                                  )
+                                : ""}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm("Delete this activity?")) {
+                                  deleteSubitemMutation.mutate({
+                                    segment: "activities",
+                                    index: origIdx,
+                                  });
+                                }
+                              }}
+                              className="text-rose-600 hover:text-rose-800"
+                              title="Delete activity"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
                         </div>
-                        <span className="text-[11px] font-mono text-slate-400 shrink-0">
-                          {act.createdAt
-                            ? format(new Date(act.createdAt), "MMM d, h:mm a")
-                            : ""}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -950,26 +1077,46 @@ export default function AdminContactProfile() {
                   </h2>
                 </div>
                 <div className="p-5 space-y-3">
-                  {[...contact.inquiries].reverse().map((inq, idx) => (
-                    <div
-                      key={idx}
-                      className="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5"
-                    >
-                      <div className="flex items-center justify-between text-xs mb-1.5">
-                        <span className="font-semibold text-slate-900">
-                          {inq.service || "General Inquiry"}
-                        </span>
-                        <span className="text-[11px] font-mono text-slate-400">
-                          {inq.createdAt
-                            ? format(new Date(inq.createdAt), "MMM d, yyyy")
-                            : ""}
-                        </span>
+                  {[...contact.inquiries].reverse().map((inq, rIdx) => {
+                    const origIdx = (contact.inquiries?.length || 0) - 1 - rIdx;
+                    return (
+                      <div
+                        key={rIdx}
+                        className="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5"
+                      >
+                        <div className="flex items-center justify-between text-xs mb-1.5">
+                          <span className="font-semibold text-slate-900">
+                            {inq.service || "General Inquiry"}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] font-mono text-slate-400">
+                              {inq.createdAt
+                                ? format(new Date(inq.createdAt), "MMM d, yyyy")
+                                : ""}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm("Delete this inquiry?")) {
+                                  deleteSubitemMutation.mutate({
+                                    segment: "inquiries",
+                                    index: origIdx,
+                                  });
+                                }
+                              }}
+                              className="text-rose-600 hover:text-rose-800"
+                              title="Delete inquiry"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                        <p className="text-xs text-slate-600 whitespace-pre-wrap">
+                          {inq.message || "No message provided."}
+                        </p>
                       </div>
-                      <p className="text-xs text-slate-600 whitespace-pre-wrap">
-                        {inq.message || "No message provided."}
-                      </p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -988,29 +1135,50 @@ export default function AdminContactProfile() {
                   </p>
                 ) : (
                   <div className="space-y-3">
-                    {[...contact.emailLogs].reverse().map((log, idx) => (
-                      <div
-                        key={log.resendId || idx}
-                        className="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-xs text-slate-900">
-                            {log.subject}
-                          </span>
-                          <span className="text-[11px] font-mono text-slate-400">
-                            {log.sentAt
-                              ? format(
-                                  new Date(log.sentAt),
-                                  "MMM d, yyyy h:mm a",
-                                )
-                              : ""}
-                          </span>
+                    {[...contact.emailLogs].reverse().map((log, rIdx) => {
+                      const origIdx =
+                        (contact.emailLogs?.length || 0) - 1 - rIdx;
+                      return (
+                        <div
+                          key={log.resendId || rIdx}
+                          className="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-xs text-slate-900">
+                              {log.subject}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] font-mono text-slate-400">
+                                {log.sentAt
+                                  ? format(
+                                      new Date(log.sentAt),
+                                      "MMM d, yyyy h:mm a",
+                                    )
+                                  : ""}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (window.confirm("Delete this email log?")) {
+                                    deleteSubitemMutation.mutate({
+                                      segment: "emails",
+                                      index: origIdx,
+                                    });
+                                  }
+                                }}
+                                className="text-rose-600 hover:text-rose-800"
+                                title="Delete email log"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                          <p className="text-xs text-slate-600 mt-1.5 whitespace-pre-wrap">
+                            {log.message}
+                          </p>
                         </div>
-                        <p className="text-xs text-slate-600 mt-1.5 whitespace-pre-wrap">
-                          {log.message}
-                        </p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1158,6 +1326,12 @@ export default function AdminContactProfile() {
         target={emailTarget}
         onClose={() => setEmailTarget(null)}
         onSent={invalidateAll}
+      />
+
+      <RefundModal
+        target={refundTarget}
+        onClose={() => setRefundTarget(null)}
+        onRefunded={invalidateAll}
       />
     </div>
   );

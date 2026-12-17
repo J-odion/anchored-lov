@@ -29,6 +29,7 @@ import {
   AddActivityDto,
   CreateBookingIntentDto,
   ImportContactsDto,
+  RefundBookingDto,
   SendCampaignDto,
   SubmitFormDto,
   UpdateBookingSessionDto,
@@ -691,6 +692,150 @@ export class CrmService implements OnModuleInit {
     return contact;
   }
 
+  async refundBooking(
+    contactId: string,
+    dto: RefundBookingDto,
+    author = 'Admin',
+  ): Promise<Contact> {
+    if (!Types.ObjectId.isValid(contactId)) {
+      throw new BadRequestException('Invalid contact ID');
+    }
+    const contact = await this.contactModel.findById(contactId).exec();
+    if (!contact) {
+      throw new NotFoundException('Contact not found');
+    }
+    const booking = contact.bookings.find(
+      (b) => b.paystackReference === dto.reference,
+    );
+    if (!booking) {
+      throw new NotFoundException('Booking not found for this reference');
+    }
+    if (booking.paymentStatus === 'refunded') {
+      throw new BadRequestException('This booking has already been refunded.');
+    }
+
+    const refundAmount =
+      dto.amount && dto.amount > 0 ? dto.amount : booking.amountPaid || 0;
+    const reason = dto.reason?.trim() || 'Refund processed by administrator';
+
+    // If paid via Paystack and secret key is configured, attempt Paystack refund
+    if (
+      booking.paymentMethod === 'paystack' &&
+      booking.paystackReference &&
+      !booking.paystackReference.startsWith('INTENT-') &&
+      !booking.paystackReference.startsWith('BT-')
+    ) {
+      const secretKey = await this.settingsService.getPaystackSecretKey();
+      if (secretKey) {
+        try {
+          await axios.post(
+            'https://api.paystack.co/refund',
+            {
+              transaction: booking.paystackReference,
+              amount: Math.round(refundAmount * 100),
+              merchant_note: reason,
+            },
+            { headers: { Authorization: `Bearer ${secretKey}` } },
+          );
+        } catch (err) {
+          this.logger.warn(
+            `Paystack refund API note for ${booking.paystackReference}: recording local refund status`,
+            err instanceof Error ? err.message : err,
+          );
+        }
+      }
+    }
+
+    booking.paymentStatus = 'refunded';
+    booking.sessionStatus = 'canceled';
+    booking.refundedAt = new Date();
+    booking.refundAmount = refundAmount;
+    booking.refundReason = reason;
+
+    contact.activities.push({
+      type: 'booking',
+      subject: `Refund issued: ₦${refundAmount.toLocaleString()} (${booking.service || 'Session'})`,
+      description: `Ref: ${dto.reference} · Reason: ${reason}`,
+      author,
+      createdAt: new Date(),
+    });
+
+    await contact.save();
+
+    void this.emailService
+      .sendDirectEmail({
+        to: contact.email,
+        recipientName: contact.name,
+        subject: `Refund Confirmation — Anchored Love`,
+        message: `Hello ${contact.name || 'Friend'},\n\nA refund of ₦${refundAmount.toLocaleString()} has been processed for your ${booking.service || 'counseling'} booking (Reference: ${dto.reference}).\n\nReason: ${reason}\n\nPlease allow 1–5 business days depending on your bank or payment provider.\n\nWarm regards,\nAnchored Love`,
+      })
+      .catch((err) => this.logger.error('Background refund email failed', err));
+
+    return contact;
+  }
+
+  async deleteBooking(contactId: string, reference: string): Promise<Contact> {
+    if (!Types.ObjectId.isValid(contactId)) {
+      throw new BadRequestException('Invalid contact ID');
+    }
+    const updated = await this.contactModel
+      .findByIdAndUpdate(
+        contactId,
+        { $pull: { bookings: { paystackReference: reference } } },
+        { new: true },
+      )
+      .exec();
+    if (!updated) throw new NotFoundException('Contact not found');
+    return updated;
+  }
+
+  async deleteContactSubitem(
+    contactId: string,
+    field: 'inquiries' | 'clinicalNotes' | 'activities' | 'emailLogs',
+    index: number,
+  ): Promise<Contact> {
+    if (!Types.ObjectId.isValid(contactId)) {
+      throw new BadRequestException('Invalid contact ID');
+    }
+    const contact = await this.contactModel.findById(contactId).exec();
+    if (!contact) throw new NotFoundException('Contact not found');
+    const list = contact[field] as any[];
+    if (!Array.isArray(list) || index < 0 || index >= list.length) {
+      throw new NotFoundException('Record not found at index');
+    }
+    list.splice(index, 1);
+    await contact.save();
+    return contact;
+  }
+
+  async deleteCampaign(id: string): Promise<{ deleted: boolean }> {
+    if (!this.campaignModel) {
+      throw new InternalServerErrorException('Campaigns storage not ready');
+    }
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid campaign ID');
+    }
+    const res = await this.campaignModel.findByIdAndDelete(id).exec();
+    if (!res) throw new NotFoundException('Campaign not found');
+    return { deleted: true };
+  }
+
+  async deleteFormSubmission(
+    submissionId: string,
+  ): Promise<{ deleted: boolean }> {
+    if (!this.formSubmissionModel) {
+      throw new InternalServerErrorException('Forms storage not ready');
+    }
+    if (!Types.ObjectId.isValid(submissionId)) {
+      throw new BadRequestException('Invalid submission ID');
+    }
+    const res = await this.formSubmissionModel
+      .findByIdAndDelete(submissionId)
+      .exec();
+    if (!res) throw new NotFoundException('Submission not found');
+    return { deleted: true };
+  }
+
   async updateBookingSession(
     contactId: string,
     dto: UpdateBookingSessionDto,
@@ -797,6 +942,7 @@ export class CrmService implements OnModuleInit {
     const feed: {
       id: string;
       contactId: string;
+      activityIndex: number;
       contactName: string;
       contactEmail: string;
       type: string;
@@ -811,6 +957,7 @@ export class CrmService implements OnModuleInit {
         feed.push({
           id: `${c._id}-${idx}-${new Date(act.createdAt || 0).getTime()}`,
           contactId: String(c._id),
+          activityIndex: idx,
           contactName: c.name || c.email,
           contactEmail: c.email,
           type: act.type,
@@ -1056,12 +1203,10 @@ export class CrmService implements OnModuleInit {
     }
     const form = await this.intakeFormModel.findById(id).exec();
     if (!form) throw new NotFoundException('Form not found');
-    if (form.isSystem) {
-      throw new BadRequestException(
-        'Default system forms cannot be deleted, but you can edit them.',
-      );
-    }
     await this.intakeFormModel.findByIdAndDelete(id).exec();
+    if (this.formSubmissionModel) {
+      await this.formSubmissionModel.deleteMany({ formId: id }).exec();
+    }
     return { deleted: true };
   }
 

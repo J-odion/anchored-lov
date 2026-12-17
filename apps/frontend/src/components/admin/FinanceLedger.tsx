@@ -11,7 +11,7 @@ export interface LedgerEntry {
   description: string;
   method: string;
   reference: string;
-  status: "approved" | "pending" | "rejected";
+  status: "approved" | "pending" | "rejected" | "refunded";
   amount: number;
 }
 

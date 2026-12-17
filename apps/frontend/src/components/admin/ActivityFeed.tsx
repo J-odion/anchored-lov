@@ -10,6 +10,7 @@ import {
   MessageCircle,
   Phone,
   Plus,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi } from "@/lib/api";
@@ -17,6 +18,7 @@ import { adminApi } from "@/lib/api";
 interface GlobalActivity {
   id: string;
   contactId: string;
+  activityIndex: number;
   contactName: string;
   contactEmail: string;
   type: string;
@@ -64,6 +66,21 @@ export function ActivityFeed({ contacts }: { contacts: SimpleContact[] }) {
       setDescription("");
     },
     onError: () => toast.error("Failed to log activity"),
+  });
+
+  const deleteActivityMutation = useMutation({
+    mutationFn: async ({
+      contactId: cId,
+      index,
+    }: {
+      contactId: string;
+      index: number;
+    }) => (await adminApi.delete(`/crm/contacts/${cId}/activities/${index}`)).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
+      toast.success("Activity deleted");
+    },
+    onError: () => toast.error("Failed to delete activity"),
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -231,9 +248,29 @@ export function ActivityFeed({ contacts }: { contacts: SimpleContact[] }) {
                     </td>
                     <td className="py-3 px-4 text-slate-500">{act.author}</td>
                     <td className="py-3 px-4 text-right font-mono text-[11px] text-slate-400 whitespace-nowrap">
-                      {act.createdAt
-                        ? format(new Date(act.createdAt), "MMM d, h:mm a")
-                        : "—"}
+                      <div className="inline-flex items-center gap-2">
+                        <span>
+                          {act.createdAt
+                            ? format(new Date(act.createdAt), "MMM d, h:mm a")
+                            : "—"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (window.confirm("Delete this activity entry?")) {
+                              deleteActivityMutation.mutate({
+                                contactId: act.contactId,
+                                index: act.activityIndex,
+                              });
+                            }
+                          }}
+                          className="p-1 rounded text-rose-600 hover:bg-rose-50"
+                          title="Delete activity"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

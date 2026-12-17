@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, Tag } from "lucide-react";
+import { ArrowRight, Tag, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi } from "@/lib/api";
 
@@ -90,6 +90,16 @@ export function PipelineBoard({ contacts }: { contacts: PipelineContact[] }) {
     },
   });
 
+  const deleteContactMutation = useMutation({
+    mutationFn: async (id: string) =>
+      (await adminApi.delete(`/crm/contacts/${id}`)).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
+      toast.success("Contact deleted");
+    },
+    onError: () => toast.error("Failed to delete contact"),
+  });
+
   return (
     <div className="space-y-5">
       <div className="pb-3 border-b border-slate-200">
@@ -174,11 +184,28 @@ export function PipelineBoard({ contacts }: { contacts: PipelineContact[] }) {
                           </div>
                         )}
 
-                        {stage.next && (
-                          <div
-                            className="pt-1 border-t border-slate-100 flex justify-end"
-                            onClick={(e) => e.stopPropagation()}
+                        <div
+                          className="pt-1 border-t border-slate-100 flex items-center justify-between"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            disabled={deleteContactMutation.isPending}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Delete ${c.name || c.email} permanently?`,
+                                )
+                              ) {
+                                deleteContactMutation.mutate(c._id);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] text-rose-600 hover:text-rose-800"
+                            title="Delete contact"
                           >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                          {stage.next && (
                             <button
                               type="button"
                               disabled={moveMutation.isPending}
@@ -192,8 +219,8 @@ export function PipelineBoard({ contacts }: { contacts: PipelineContact[] }) {
                             >
                               Advance <ArrowRight className="w-3 h-3" />
                             </button>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
                     );
                   })

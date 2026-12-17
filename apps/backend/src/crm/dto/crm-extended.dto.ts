@@ -4,10 +4,12 @@ import {
   IsEmail,
   IsIn,
   IsNotEmpty,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -274,6 +276,22 @@ export class CreateBookingIntentDto {
   @IsString()
   @MaxLength(2000)
   needs?: string;
+}
+
+export class RefundBookingDto {
+  @IsString()
+  @IsNotEmpty()
+  reference: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  amount?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
 }
 
 export class SubmitFormDto {

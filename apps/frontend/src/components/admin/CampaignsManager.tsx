@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { BellRing, Loader2, Mail, Plus, Send, X } from "lucide-react";
+import { BellRing, Loader2, Mail, Plus, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi } from "@/lib/api";
 
@@ -73,6 +73,16 @@ export function CampaignsManager({ availableTags }: { availableTags: string[] })
       }
     },
     onError: () => toast.error("Failed to trigger session reminders"),
+  });
+
+  const deleteCampaignMutation = useMutation({
+    mutationFn: async (id: string) =>
+      (await adminApi.delete(`/crm/campaigns/${id}`)).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "campaigns"] });
+      toast.success("Campaign deleted");
+    },
+    onError: () => toast.error("Failed to delete campaign"),
   });
 
   const handleSend = (e: React.FormEvent) => {
@@ -268,6 +278,7 @@ export function CampaignsManager({ availableTags }: { availableTags: string[] })
                   <th className="py-2.5 px-4">Delivery</th>
                   <th className="py-2.5 px-4">Status</th>
                   <th className="py-2.5 px-4">Sent At</th>
+                  <th className="py-2.5 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -302,6 +313,21 @@ export function CampaignsManager({ availableTags }: { availableTags: string[] })
                       {c.sentAt
                         ? format(new Date(c.sentAt), "MMM d, yyyy h:mm a")
                         : "—"}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        type="button"
+                        disabled={deleteCampaignMutation.isPending}
+                        onClick={() => {
+                          if (window.confirm(`Delete campaign "${c.subject}"?`)) {
+                            deleteCampaignMutation.mutate(c._id);
+                          }
+                        }}
+                        className="inline-flex items-center h-7 px-2 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
+                        title="Delete campaign"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </td>
                   </tr>
                 ))}
