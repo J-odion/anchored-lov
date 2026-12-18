@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   Check,
   Clock,
   Compass,
+  Gem,
   Globe,
   Heart,
   HeartHandshake,
@@ -12,32 +14,46 @@ import {
   User,
   Users,
 } from "lucide-react";
+import { api } from "@/lib/api";
 
-const services = [
+const DEFAULT_RATE = 1500;
+
+interface ServiceItem {
+  icon: any;
+  title: string;
+  ngn: number;
+  duration: string;
+  desc: string;
+  benefits: string[];
+  packages: { label: string; ngn: number; savingsNgn?: number }[];
+}
+
+const services: ServiceItem[] = [
   {
     icon: User,
     title: "Individual Counseling",
-    price: "$50",
+    ngn: 100000,
     duration: "90 min",
-    desc: "Confidential, faith-based support for personal struggles such as stress, grief, trauma, anxiety, and spiritual growth.",
+    desc: "Confidential, faith-based support tailored for personal healing, identity clarity, and emotional resilience through every season of life.",
     benefits: [
-      "Safe, confidential space to process emotions",
+      "Relationship & Emotional healing",
+      "Personal Growth & Self-discovery",
+      "Emotional wellness & Recovery",
+      "Family & Life Adjustment",
       "Christ-centered guidance and biblical wisdom",
-      "Personalized healing strategies",
-      "Support through life transitions",
-      "Spiritual growth and renewal",
+      "Safe, confidential space to process emotions",
     ],
     packages: [
-      "6-session package: $270 (save $30)",
-      "12-session healing journey: $500 (save $100)",
+      { label: "6-session package", ngn: 540000, savingsNgn: 60000 },
+      { label: "12-session healing journey", ngn: 1000000, savingsNgn: 200000 },
     ],
   },
   {
     icon: HeartHandshake,
     title: "Premarital Counseling",
-    price: "$30",
+    ngn: 120000,
     duration: "90 min",
-    desc: "Biblical and practical guidance to prepare couples for a strong, lasting marriage.",
+    desc: "Biblical and practical guidance to prepare engaged and courting couples for a strong, lasting covenant marriage.",
     benefits: [
       "Communication skills development",
       "Conflict resolution strategies",
@@ -46,14 +62,32 @@ const services = [
       "Spiritual foundation for marriage",
     ],
     packages: [
-      "4-session package: $100 (save $20)",
-      "8-session package: $200 (save $40)",
+      { label: "4-session package", ngn: 440000, savingsNgn: 40000 },
+      { label: "8-session package", ngn: 840000, savingsNgn: 120000 },
+    ],
+  },
+  {
+    icon: Gem,
+    title: "Newlywed Marriage Foundation Counseling",
+    ngn: 130000,
+    duration: "90 min",
+    desc: "Intentional early-marriage guidance helping newlyweds build healthy rhythms, navigate first-year adjustments, and establish a Christ-centered home.",
+    benefits: [
+      "Navigating first-year transition & expectations",
+      "Healthy communication & conflict habits",
+      "Blending family traditions & in-law boundaries",
+      "Financial alignment & shared life goals",
+      "Deepening emotional & spiritual intimacy",
+    ],
+    packages: [
+      { label: "4-session package", ngn: 480000, savingsNgn: 40000 },
+      { label: "8-session package", ngn: 920000, savingsNgn: 120000 },
     ],
   },
   {
     icon: Heart,
     title: "Marriage & Couples Counseling",
-    price: "$100",
+    ngn: 150000,
     duration: "90 min",
     desc: "Helping couples restore communication, rebuild trust, and strengthen intimacy with Christ at the center.",
     benefits: [
@@ -64,14 +98,18 @@ const services = [
       "Strengthen spiritual connection",
     ],
     packages: [
-      "6-session package: $550 (save $50)",
-      "12-session Relationship Renewal: $1,000 (save $200)",
+      { label: "6-session package", ngn: 825000, savingsNgn: 75000 },
+      {
+        label: "12-session Relationship Renewal",
+        ngn: 1500000,
+        savingsNgn: 300000,
+      },
     ],
   },
   {
     icon: Users,
     title: "Family Life Counseling",
-    price: "$150",
+    ngn: 200000,
     duration: "90 min",
     desc: "Support for parents, children, and blended families to foster unity, peace, and healthy relationships.",
     benefits: [
@@ -82,16 +120,16 @@ const services = [
       "Family communication enhancement",
     ],
     packages: [
-      "6-session package: $800 (save $100)",
-      "12-session Family Harmony: $1,500 (save $300)",
+      { label: "6-session package", ngn: 1100000, savingsNgn: 100000 },
+      { label: "12-session Family Harmony", ngn: 2000000, savingsNgn: 400000 },
     ],
   },
   {
     icon: Compass,
-    title: "Faith & Life Coaching",
-    price: "Custom",
-    duration: "Flexible",
-    desc: "Empowering individuals to walk in purpose and alignment with God's divine plan.",
+    title: "Faith & Life Counseling",
+    ngn: 100000,
+    duration: "90 min",
+    desc: "Empowering individuals to walk in purpose, navigate spiritual transitions, and align life decisions with God's divine plan.",
     benefits: [
       "Purpose discovery and clarity",
       "Life transition navigation",
@@ -99,14 +137,14 @@ const services = [
       "Spiritual alignment coaching",
       "Career and calling guidance",
     ],
-    packages: ["Personalized coaching packages", "Group coaching available"],
+    packages: [],
   },
   {
     icon: Globe,
     title: "Online Counseling",
-    price: "Flexible",
+    ngn: 100000,
     duration: "Anywhere",
-    desc: "Distance is no barrier to healing. Safe, confidential, virtual sessions for clients worldwide.",
+    desc: "Distance is no barrier to healing. Safe, confidential, virtual sessions via Zoom or Google Meet for clients worldwide.",
     benefits: [
       "Convenient from home",
       "Flexible scheduling across time zones",
@@ -114,11 +152,7 @@ const services = [
       "Accessible globally",
       "Secure & confidential video platform",
     ],
-    packages: [
-      "All sessions available virtually",
-      "Zoom or Google Meet",
-      "Available worldwide",
-    ],
+    packages: [],
   },
 ];
 
@@ -142,6 +176,15 @@ const faqs = [
 ];
 
 export default function Services() {
+  const { data: publicSettings } = useQuery<{ usdToNgnRate?: number }>({
+    queryKey: ["public", "settings"],
+    queryFn: async () => (await api.get("/settings/public")).data,
+    staleTime: 60_000,
+  });
+
+  const rate = publicSettings?.usdToNgnRate || DEFAULT_RATE;
+  const formatUsd = (ngn: number) => `$${Math.round(ngn / rate).toLocaleString()}`;
+
   return (
     <>
       <section className="hero-glow border-b border-border/50">
@@ -153,7 +196,10 @@ export default function Services() {
             Comprehensive counseling, <em className="text-maroon">tailored to you</em>
           </h1>
           <p className="mt-5 max-w-2xl mx-auto text-muted-foreground text-lg leading-relaxed">
-            Six specialized practice areas delivered with clinical excellence, compassion, and Christ-centered care.
+            Seven specialized practice areas delivered with clinical excellence, compassion, and Christ-centered care.
+          </p>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Prices shown in USD with NGN equivalents (at ₦{rate.toLocaleString()} / $1).
           </p>
         </div>
       </section>
@@ -178,56 +224,51 @@ export default function Services() {
                     <h2 className="font-display text-3xl text-foreground">
                       {s.title}
                     </h2>
-                    <div className="mt-1.5 flex items-center gap-3 text-sm">
-                      <span className="font-semibold text-maroon">{s.price}</span>
-                      <span className="text-muted-foreground inline-flex items-center gap-1">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                      <span className="font-semibold text-maroon">
+                        {formatUsd(s.ngn)}/session
+                      </span>
+                      <span className="text-xs font-medium text-ember bg-ember/10 px-2 py-0.5 rounded-full">
+                        ₦{s.ngn.toLocaleString()}/session
+                      </span>
+                      <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
                         <Clock className="h-3.5 w-3.5 text-ember" /> {s.duration}
                       </span>
                     </div>
                   </div>
                 </div>
                 <p className="mt-6 text-foreground/80 leading-relaxed">{s.desc}</p>
-                <div className="mt-7 rounded-2xl bg-card border border-border/80 p-5">
-                  <div className="text-xs uppercase tracking-[0.2em] text-ember font-semibold mb-3">
-                    Available Packages
-                  </div>
-                  <ul className="space-y-2 text-sm">
-                    {s.packages.map((p) => {
-                      const matchedPkgKey =
-                        s.title === "Individual Counseling" && p.startsWith("6-session")
-                          ? "Individual Counseling (6-session package)"
-                          : s.title === "Individual Counseling" && p.startsWith("12-session")
-                            ? "Individual Counseling (12-session healing journey)"
-                            : s.title === "Premarital Counseling" && p.startsWith("4-session")
-                              ? "Premarital Counseling (4-session package)"
-                              : s.title === "Premarital Counseling" && p.startsWith("8-session")
-                                ? "Premarital Counseling (8-session package)"
-                                : s.title === "Marriage & Couples Counseling" && p.startsWith("6-session")
-                                  ? "Marriage & Couples (6-session package)"
-                                  : s.title === "Marriage & Couples Counseling" && p.startsWith("12-session")
-                                    ? "Marriage & Couples (12-session Relationship Renewal)"
-                                    : s.title === "Family Life Counseling" && p.startsWith("6-session")
-                                      ? "Family Life (6-session package)"
-                                      : s.title === "Family Life Counseling" && p.startsWith("12-session")
-                                        ? "Family Life (12-session Family Harmony)"
-                                        : s.title;
-                      return (
-                        <li key={p} className="text-foreground/85 flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-2">
-                            <span className="h-1.5 w-1.5 rounded-full bg-maroon shrink-0" />
-                            {p}
+
+                {s.packages.length > 0 && (
+                  <div className="mt-7 rounded-2xl bg-card border border-border/80 p-5">
+                    <div className="text-xs uppercase tracking-[0.2em] text-ember font-semibold mb-3">
+                      Available Packages
+                    </div>
+                    <ul className="space-y-2 text-sm">
+                      {s.packages.map((p) => (
+                        <li
+                          key={p.label}
+                          className="text-foreground/85 flex items-start gap-2"
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full bg-maroon shrink-0 mt-2" />
+                          <span>
+                            {p.label}:{" "}
+                            <strong className="text-maroon">
+                              {formatUsd(p.ngn)}
+                            </strong>{" "}
+                            <span className="text-muted-foreground text-xs">
+                              (₦{p.ngn.toLocaleString()}
+                              {p.savingsNgn
+                                ? ` · save ₦${p.savingsNgn.toLocaleString()}`
+                                : ""}
+                              )
+                            </span>
                           </span>
-                          <Link
-                            to={`/book?service=${encodeURIComponent(matchedPkgKey)}`}
-                            className="text-xs font-medium text-maroon hover:underline shrink-0"
-                          >
-                            Select →
-                          </Link>
                         </li>
-                      );
-                    })}
-                  </ul>
-                </div>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
 
               <div className="mt-7">

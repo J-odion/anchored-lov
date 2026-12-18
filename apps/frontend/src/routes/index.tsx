@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
   Calendar,
   Compass,
+  Gem,
   Globe,
   Heart,
   HeartHandshake,
@@ -15,54 +17,57 @@ import {
   User,
   Users,
 } from "lucide-react";
+import { api } from "@/lib/api";
 
 const HERO_IMG = "/love 1.jpeg";
 const COUNSELOR_IMG = "/meet.jpeg";
+const DEFAULT_RATE = 1500;
 
 const services = [
   {
     icon: User,
     title: "Individual Counseling",
-    price: "$50",
-    unit: "/session",
-    desc: "Confidential support for stress, grief, anxiety, trauma, and spiritual growth.",
+    ngn: 100000,
+    desc: "Relationship & emotional healing, personal growth & self-discovery, emotional wellness & recovery, and family & life adjustment.",
   },
   {
     icon: HeartHandshake,
     title: "Premarital Counseling",
-    price: "$30",
-    unit: "/session",
+    ngn: 120000,
     desc: "Biblical and practical guidance to prepare couples for a strong, lasting marriage.",
+  },
+  {
+    icon: Gem,
+    title: "Newlywed Marriage Foundation",
+    bookingKey: "Newlywed Marriage Foundation Counseling",
+    ngn: 130000,
+    desc: "Dedicated foundation support for newly married couples navigating early-years adjustments, communication, and unity.",
   },
   {
     icon: Heart,
     title: "Marriage & Couples",
     bookingKey: "Marriage & Couples Counseling",
-    price: "$100",
-    unit: "/session",
+    ngn: 150000,
     desc: "Restore communication, rebuild trust, and strengthen intimacy with Christ at the center.",
   },
   {
     icon: Users,
     title: "Family Life",
     bookingKey: "Family Life Counseling",
-    price: "$150",
-    unit: "/session",
+    ngn: 200000,
     desc: "Support for parents, children, and blended families to foster unity and peace.",
   },
   {
     icon: Compass,
-    title: "Faith & Life Coaching",
-    price: "Custom",
-    unit: "packages",
+    title: "Faith & Life Counseling",
+    ngn: 100000,
     desc: "Walk in purpose, align goals with God's plan, and live out your divine calling.",
   },
   {
     icon: Globe,
     title: "Online Counseling",
-    price: "Flexible",
-    unit: "worldwide",
-    desc: "Safe, confidential virtual sessions via Zoom or Google Meet, wherever you are.",
+    ngn: 100000,
+    desc: "Safe, confidential virtual sessions via Zoom or Google Meet, wherever you are worldwide.",
   },
 ];
 
@@ -134,6 +139,14 @@ const testimonials = [
 ];
 
 export default function Home() {
+  const { data: publicSettings } = useQuery<{ usdToNgnRate?: number }>({
+    queryKey: ["public", "settings"],
+    queryFn: async () => (await api.get("/settings/public")).data,
+    staleTime: 60_000,
+  });
+  const rate = publicSettings?.usdToNgnRate || DEFAULT_RATE;
+  const toUsd = (ngn: number) => `$${Math.round(ngn / rate).toLocaleString()}`;
+
   return (
     <>
       {/* HERO */}
@@ -284,9 +297,12 @@ export default function Home() {
               <div className="mt-6 pt-5 border-t border-border/60 flex items-center justify-between">
                 <div>
                   <span className="text-maroon font-display text-xl font-semibold">
-                    {s.price}
+                    {toUsd(s.ngn)}
                   </span>
-                  <span className="text-xs text-muted-foreground ml-1">{s.unit}</span>
+                  <span className="text-xs text-muted-foreground ml-1">/session</span>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">
+                    ≈ ₦{s.ngn.toLocaleString()} / session
+                  </div>
                 </div>
                 <Link
                   to={`/book?service=${encodeURIComponent(s.bookingKey || s.title)}`}

@@ -73,8 +73,13 @@ export default function Contact() {
             <Field label="Phone" register={register("phone")} placeholder="+234…" />
             <Field label="Service Type" as="select" register={register("service")}>
               <option value="">Select a service</option>
-              <option value="Individual">Individual</option><option value="Premarital">Premarital</option><option value="Marriage">Marriage</option>
-              <option value="Family">Family</option><option value="Coaching">Coaching</option><option value="Online">Online</option>
+              <option value="Individual Counseling">Individual Counseling</option>
+              <option value="Premarital Counseling">Premarital Counseling</option>
+              <option value="Newlywed Marriage Foundation Counseling">Newlywed Marriage Foundation Counseling</option>
+              <option value="Marriage & Couples Counseling">Marriage & Couples Counseling</option>
+              <option value="Family Life Counseling">Family Life Counseling</option>
+              <option value="Faith & Life Counseling">Faith & Life Counseling</option>
+              <option value="Online Counseling">Online Counseling</option>
             </Field>
             <div className="sm:col-span-2">
               <Field label="Message" as="textarea" register={register("message")} placeholder="Tell us about your needs…" />

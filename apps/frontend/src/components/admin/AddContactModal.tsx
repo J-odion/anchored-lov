@@ -16,13 +16,16 @@ const SERVICE_OPTIONS = [
   "Premarital Counseling",
   "Premarital Counseling (4-session package)",
   "Premarital Counseling (8-session package)",
+  "Newlywed Marriage Foundation Counseling",
+  "Newlywed Marriage Foundation (4-session package)",
+  "Newlywed Marriage Foundation (8-session package)",
   "Marriage & Couples Counseling",
   "Marriage & Couples (6-session package)",
   "Marriage & Couples (12-session Relationship Renewal)",
   "Family Life Counseling",
   "Family Life (6-session package)",
   "Family Life (12-session Family Harmony)",
-  "Faith & Life Coaching",
+  "Faith & Life Counseling",
   "Online Counseling",
 ];
 

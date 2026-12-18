@@ -18,21 +18,25 @@ import { findServiceByBookingKey } from "@/lib/services-catalog";
 
 const DEFAULT_EXCHANGE_RATE = 1500;
 
-const servicePrices: Record<string, { display: string, amount: number }> = {
-  "Individual Counseling": { display: "$50", amount: 50 },
-  "Individual Counseling (6-session package)": { display: "$270", amount: 270 },
-  "Individual Counseling (12-session healing journey)": { display: "$500", amount: 500 },
-  "Premarital Counseling": { display: "$30", amount: 30 },
-  "Premarital Counseling (4-session package)": { display: "$100", amount: 100 },
-  "Premarital Counseling (8-session package)": { display: "$200", amount: 200 },
-  "Marriage & Couples Counseling": { display: "$100", amount: 100 },
-  "Marriage & Couples (6-session package)": { display: "$550", amount: 550 },
-  "Marriage & Couples (12-session Relationship Renewal)": { display: "$1000", amount: 1000 },
-  "Family Life Counseling": { display: "$150", amount: 150 },
-  "Family Life (6-session package)": { display: "$800", amount: 800 },
-  "Family Life (12-session Family Harmony)": { display: "$1500", amount: 1500 },
-  "Faith & Life Coaching": { display: "$50 (Custom Base)", amount: 50 },
-  "Online Counseling": { display: "$30 (Flexible Base)", amount: 30 },
+const servicePricesNgn: Record<string, number> = {
+  "Individual Counseling": 100000,
+  "Individual Counseling (6-session package)": 540000,
+  "Individual Counseling (12-session healing journey)": 1000000,
+  "Premarital Counseling": 120000,
+  "Premarital Counseling (4-session package)": 440000,
+  "Premarital Counseling (8-session package)": 840000,
+  "Newlywed Marriage Foundation Counseling": 130000,
+  "Newlywed Marriage Foundation (4-session package)": 480000,
+  "Newlywed Marriage Foundation (8-session package)": 920000,
+  "Marriage & Couples Counseling": 150000,
+  "Marriage & Couples (6-session package)": 825000,
+  "Marriage & Couples (12-session Relationship Renewal)": 1500000,
+  "Family Life Counseling": 200000,
+  "Family Life (6-session package)": 1100000,
+  "Family Life (12-session Family Harmony)": 2000000,
+  "Faith & Life Counseling": 100000,
+  "Faith & Life Coaching": 100000,
+  "Online Counseling": 100000,
 };
 
 const bookSchema = z.object({
@@ -57,7 +61,7 @@ export default function Book() {
   const [searchParams] = useSearchParams();
   const initialServiceParam = searchParams.get("service") || "";
   const matchedInitialService =
-    initialServiceParam && servicePrices[initialServiceParam]
+    initialServiceParam && servicePricesNgn[initialServiceParam]
       ? initialServiceParam
       : "";
 
@@ -106,11 +110,10 @@ export default function Book() {
   const selectedTime = watch("time");
   const selectedNeeds = watch("needs");
 
-  const selectedService = servicePrices[selectedServiceName as string];
-  const displayPrice = selectedService ? selectedService.display : "";
-  const amountInNgn = selectedService
-    ? selectedService.amount * exchangeRate
-    : 50 * exchangeRate;
+  const selectedNgn = servicePricesNgn[selectedServiceName as string];
+  const amountInNgn = selectedNgn ?? 100000;
+  const formatUsd = (ngn: number) => `$${Math.round(ngn / exchangeRate).toLocaleString()}`;
+  const displayPrice = selectedNgn ? formatUsd(selectedNgn) : "";
   const amountInKobo = Math.round(amountInNgn * 100);
 
   const config = {
@@ -254,7 +257,7 @@ export default function Book() {
                 </div>
                 <div className="text-right shrink-0">
                   <div className="font-display text-2xl font-semibold text-maroon">
-                    {selectedCatalogMatch.pkg.displayPrice}
+                    {formatUsd(amountInNgn)}
                   </div>
                   <div className="text-xs font-mono text-muted-foreground">
                     ₦{amountInNgn.toLocaleString()}
@@ -295,7 +298,7 @@ export default function Book() {
                               active ? "text-cream/85" : "text-muted-foreground"
                             }`}
                           >
-                            {pkg.displayPrice}
+                            {formatUsd(pkg.priceNgn)} (₦{pkg.priceNgn.toLocaleString()})
                             {pkg.savings ? ` · ${pkg.savings}` : ""}
                           </div>
                         </button>
@@ -327,28 +330,33 @@ export default function Book() {
             <F label="Service Type *" as="select" register={register("service")} error={errors.service?.message}>
               <option value="">Select a service</option>
               <optgroup label="Individual Counseling">
-                <option value="Individual Counseling">1 Session ($50)</option>
-                <option value="Individual Counseling (6-session package)">6-Session Package ($270)</option>
-                <option value="Individual Counseling (12-session healing journey)">12-Session Journey ($500)</option>
+                <option value="Individual Counseling">1 Session ({formatUsd(100000)} · ₦100,000)</option>
+                <option value="Individual Counseling (6-session package)">6-Session Package ({formatUsd(540000)} · ₦540,000)</option>
+                <option value="Individual Counseling (12-session healing journey)">12-Session Journey ({formatUsd(1000000)} · ₦1,000,000)</option>
               </optgroup>
               <optgroup label="Premarital Counseling">
-                <option value="Premarital Counseling">1 Session ($30)</option>
-                <option value="Premarital Counseling (4-session package)">4-Session Package ($100)</option>
-                <option value="Premarital Counseling (8-session package)">8-Session Package ($200)</option>
+                <option value="Premarital Counseling">1 Session ({formatUsd(120000)} · ₦120,000)</option>
+                <option value="Premarital Counseling (4-session package)">4-Session Package ({formatUsd(440000)} · ₦440,000)</option>
+                <option value="Premarital Counseling (8-session package)">8-Session Package ({formatUsd(840000)} · ₦840,000)</option>
+              </optgroup>
+              <optgroup label="Newlywed Marriage Foundation">
+                <option value="Newlywed Marriage Foundation Counseling">1 Session ({formatUsd(130000)} · ₦130,000)</option>
+                <option value="Newlywed Marriage Foundation (4-session package)">4-Session Package ({formatUsd(480000)} · ₦480,000)</option>
+                <option value="Newlywed Marriage Foundation (8-session package)">8-Session Package ({formatUsd(920000)} · ₦920,000)</option>
               </optgroup>
               <optgroup label="Marriage & Couples">
-                <option value="Marriage & Couples Counseling">1 Session ($100)</option>
-                <option value="Marriage & Couples (6-session package)">6-Session Package ($550)</option>
-                <option value="Marriage & Couples (12-session Relationship Renewal)">12-Session Renewal ($1000)</option>
+                <option value="Marriage & Couples Counseling">1 Session ({formatUsd(150000)} · ₦150,000)</option>
+                <option value="Marriage & Couples (6-session package)">6-Session Package ({formatUsd(825000)} · ₦825,000)</option>
+                <option value="Marriage & Couples (12-session Relationship Renewal)">12-Session Renewal ({formatUsd(1500000)} · ₦1,500,000)</option>
               </optgroup>
               <optgroup label="Family Life">
-                <option value="Family Life Counseling">1 Session ($150)</option>
-                <option value="Family Life (6-session package)">6-Session Package ($800)</option>
-                <option value="Family Life (12-session Family Harmony)">12-Session Harmony ($1500)</option>
+                <option value="Family Life Counseling">1 Session ({formatUsd(200000)} · ₦200,000)</option>
+                <option value="Family Life (6-session package)">6-Session Package ({formatUsd(1100000)} · ₦1,100,000)</option>
+                <option value="Family Life (12-session Family Harmony)">12-Session Harmony ({formatUsd(2000000)} · ₦2,000,000)</option>
               </optgroup>
               <optgroup label="Other">
-                <option value="Faith & Life Coaching">Faith & Life Coaching</option>
-                <option value="Online Counseling">Online Counseling</option>
+                <option value="Faith & Life Counseling">Faith & Life Counseling ({formatUsd(100000)} · ₦100,000)</option>
+                <option value="Online Counseling">Online Counseling ({formatUsd(100000)} · ₦100,000)</option>
               </optgroup>
             </F>
             <F label="Session Type *" as="select" register={register("sessionType")} error={errors.sessionType?.message}>
