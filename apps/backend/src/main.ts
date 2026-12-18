@@ -14,6 +14,8 @@ async function bootstrap() {
     'http://localhost:5173',
     'https://anchoredlovecounsel.com',
     'https://www.anchoredlovecounsel.com',
+    'https://anchoredlove.com.ng',
+    'https://www.anchoredlove.com.ng',
     'https://anchoredlovecounsel.vercel.app',
   ];
   const envOrigins = process.env.CORS_ORIGIN
