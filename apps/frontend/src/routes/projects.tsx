@@ -5,8 +5,12 @@ import {
   Calendar,
   CheckCircle2,
   Circle,
+  ExternalLink,
   HeartHandshake,
+  Instagram,
   Loader2,
+  PlayCircle,
+  Sparkles,
   Target,
   Users,
   X,
@@ -58,18 +62,79 @@ export default function Projects() {
       <section className="hero-glow border-b border-border/50">
         <div className="container-px mx-auto max-w-7xl pt-20 pb-14 text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-maroon/20 bg-card/80 px-4 py-1.5 text-xs font-medium uppercase tracking-[0.22em] text-maroon">
-            Outreach & Initiatives
+            Community Healing Support
           </div>
           <h1 className="mt-5 font-display text-5xl sm:text-6xl text-balance">
-            Community <em className="text-maroon">Projects</em>
+            Outreach & <em className="text-maroon">Community Causes</em>
           </h1>
           <p className="mt-5 max-w-2xl mx-auto text-muted-foreground text-lg leading-relaxed">
-            Partner with Anchored Love to strengthen families, sponsor counseling outreach, and bring faith-centered healing to communities.
+            Partner with Anchored Love to strengthen families, sponsor community healing outreaches, and bring Christ-centered care to those who need it most.
           </p>
         </div>
       </section>
 
-      <section className="container-px mx-auto max-w-7xl py-16 pb-24">
+      {/* UPCOMING 2026 OUTREACH SPOTLIGHT */}
+      <section className="container-px mx-auto max-w-7xl pt-16 pb-8">
+        <div className="rounded-[2.25rem] bg-gradient-to-br from-maroon/5 via-card to-ember/5 border border-maroon/15 p-7 sm:p-10 shadow-soft">
+          <div className="grid lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-5 space-y-4">
+              <div className="inline-flex items-center gap-2 rounded-full bg-ember/15 text-ember px-3.5 py-1 text-xs font-semibold uppercase tracking-wider">
+                <Sparkles className="h-3.5 w-3.5" />
+                Upcoming Outreach · Dec 23, 2026
+              </div>
+              <h2 className="font-display text-3xl sm:text-4xl text-foreground">
+                2026 Community Healing &amp; Widows Banquet
+              </h2>
+              <p className="text-sm text-foreground/80 leading-relaxed">
+                Join us on <strong>Wednesday, 23rd December 2026</strong> as we gather to love, restore, and uplift families and widows in our community. Sponsorships and donations directly fund care packs, meals, and counseling support.
+              </p>
+              <div className="flex flex-wrap gap-3 pt-2">
+                <a
+                  href="#active-causes"
+                  className="inline-flex items-center gap-2 rounded-full bg-maroon text-cream px-6 py-3 text-sm font-medium hover:bg-maroon/90 transition shadow-soft"
+                >
+                  <HeartHandshake className="h-4 w-4" />
+                  Sponsor / Donate
+                </a>
+                <a
+                  href="https://www.instagram.com/reel/DS1ts6piES6/?evlk=MXZvYTl0bnlxdDR6Zw=="
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 rounded-full border border-maroon/25 bg-card px-5 py-3 text-sm font-medium text-maroon hover:bg-maroon/5 transition"
+                >
+                  <Instagram className="h-4 w-4" />
+                  Watch Reel
+                </a>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 grid sm:grid-cols-2 gap-4">
+              <div className="rounded-2xl overflow-hidden border border-border/60 bg-card shadow-xs">
+                <img
+                  src="/flyer.jpeg"
+                  alt="Anchored Love 2026 Outreach Flyer"
+                  className="w-full h-80 object-cover"
+                />
+                <div className="px-4 py-2.5 text-xs font-medium text-muted-foreground">
+                  2026 Outreach Flyer · Wed, Dec 23, 2026
+                </div>
+              </div>
+              <div className="rounded-2xl overflow-hidden border border-border/60 bg-card shadow-xs">
+                <img
+                  src="/sponsorship.jpeg"
+                  alt="Anchored Love Outreach Sponsorship"
+                  className="w-full h-80 object-cover"
+                />
+                <div className="px-4 py-2.5 text-xs font-medium text-muted-foreground">
+                  Sponsorship &amp; Partnership Details
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="active-causes" className="container-px mx-auto max-w-7xl py-12">
         {isLoading ? (
           <div className="py-16 flex items-center justify-center gap-3 text-muted-foreground">
             <Loader2 className="h-5 w-5 animate-spin text-maroon" />
@@ -256,6 +321,93 @@ export default function Projects() {
           }}
         />
       )}
+
+      {/* LAST YEAR'S COMMUNITY HEALING OUTREACH ARCHIVE */}
+      <section className="bg-card border-t border-border/60">
+        <div className="container-px mx-auto max-w-7xl py-20 space-y-12">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+            <div>
+              <div className="text-xs uppercase tracking-[0.25em] text-ember font-semibold">
+                Impact Archive
+              </div>
+              <h2 className="mt-2 font-display text-4xl sm:text-5xl text-foreground">
+                Last Year&apos;s Community Healing Outreach
+              </h2>
+              <p className="mt-3 max-w-2xl text-sm text-muted-foreground leading-relaxed">
+                Moments of worship, fellowship, counseling support, and love in action from our previous community outreach.
+              </p>
+            </div>
+            <a
+              href="https://www.instagram.com/reel/DS1ts6piES6/?evlk=MXZvYTl0bnlxdDR6Zw=="
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-full bg-maroon text-cream px-5 py-2.5 text-xs font-medium hover:bg-maroon/90 transition shrink-0"
+            >
+              <Instagram className="h-4 w-4" />
+              Watch Outreach Reel on Instagram
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+
+          <div className="grid lg:grid-cols-12 gap-6 items-stretch">
+            <div className="lg:col-span-7 rounded-3xl overflow-hidden bg-ink border border-border/60 shadow-soft flex flex-col">
+              <div className="relative flex-1 min-h-[320px] bg-black flex items-center justify-center">
+                <video
+                  src="/outreach%20video.mp4"
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="w-full h-full max-h-[460px] object-contain"
+                />
+              </div>
+              <div className="px-6 py-4 flex items-center justify-between text-cream text-sm">
+                <span className="inline-flex items-center gap-2 font-medium">
+                  <PlayCircle className="h-4 w-4 text-ember" />
+                  Outreach Highlight Video
+                </span>
+                <span className="text-xs text-cream/70">Community Healing Outreach</span>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 rounded-3xl overflow-hidden bg-cream border border-border/60 shadow-xs flex flex-col">
+              <img
+                src="/lastyearflyer.jpeg"
+                alt="Last Year's Community Healing Outreach Flyer"
+                className="w-full flex-1 max-h-[460px] object-cover"
+              />
+              <div className="px-5 py-3.5 text-xs font-medium text-muted-foreground">
+                Last Year&apos;s Outreach Flyer
+              </div>
+            </div>
+          </div>
+
+          {/* Outreach Photos (including /love 1.jpeg moved from homepage) */}
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {[
+              { src: "/love%201.jpeg", caption: "Community Gathering · Love Without Walls" },
+              { src: "/love%20team.jpeg", caption: "Anchored Love Outreach Team" },
+              { src: "/love%20banner.jpeg", caption: "Outreach in Action" },
+              { src: "/anchored.jpeg", caption: "Community Fellowship & Support" },
+            ].map((photo) => (
+              <figure
+                key={photo.src}
+                className="group rounded-3xl overflow-hidden bg-cream border border-border/60 shadow-xs"
+              >
+                <div className="aspect-[4/5] overflow-hidden">
+                  <img
+                    src={photo.src}
+                    alt={photo.caption}
+                    className="h-full w-full object-cover group-hover:scale-105 transition duration-500"
+                  />
+                </div>
+                <figcaption className="px-4 py-3 text-xs text-muted-foreground font-medium">
+                  {photo.caption}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
+      </section>
     </>
   );
 }

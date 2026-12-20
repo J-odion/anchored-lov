@@ -1,6 +1,7 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
   Calendar,
@@ -19,7 +20,33 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 
-const HERO_IMG = "/love 1.jpeg";
+const HERO_SLIDES = [
+  {
+    src: "/session.jpeg",
+    caption: "Safe, Compassionate Care",
+    sub: "One-on-One & Couples Sessions",
+  },
+  {
+    src: "/office.jpeg",
+    caption: "A Sanctuary for Healing",
+    sub: "Warm · Private · Welcoming",
+  },
+  {
+    src: "/lead.jpeg",
+    caption: "Faith-Centered Guidance",
+    sub: "Biblical Wisdom & Clinical Depth",
+  },
+  {
+    src: "/sess.jpeg",
+    caption: "Restoring Every Home",
+    sub: "Marriage · Family · Renewal",
+  },
+  {
+    src: "/us.jpeg",
+    caption: "Walking Together in Love",
+    sub: "Anchored in Grace & Purpose",
+  },
+];
 const COUNSELOR_IMG = "/meet.jpeg";
 const DEFAULT_RATE = 1500;
 
@@ -139,6 +166,17 @@ const testimonials = [
 ];
 
 export default function Home() {
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    if (paused) return;
+    const timer = setInterval(() => {
+      setSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 4200);
+    return () => clearInterval(timer);
+  }, [paused]);
+
   const { data: publicSettings } = useQuery<{ usdToNgnRate?: number }>({
     queryKey: ["public", "settings"],
     queryFn: async () => (await api.get("/settings/public")).data,
@@ -146,6 +184,7 @@ export default function Home() {
   });
   const rate = publicSettings?.usdToNgnRate || DEFAULT_RATE;
   const toUsd = (ngn: number) => `$${Math.round(ngn / rate).toLocaleString()}`;
+  const activeSlide = HERO_SLIDES[slideIdx];
 
   return (
     <>
@@ -212,20 +251,60 @@ export default function Home() {
             transition={{ duration: 0.75, delay: 0.1 }}
             className="lg:col-span-5 relative"
           >
-            <div className="relative aspect-[4/5] rounded-[2.25rem] overflow-hidden shadow-soft border border-white/60">
-              <img
-                src={HERO_IMG}
-                alt="Anchored Love community"
-                className="absolute inset-0 h-full w-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/15 to-transparent" />
+            <motion.div
+              animate={{ y: [0, -8, 0] }}
+              transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+              onMouseEnter={() => setPaused(true)}
+              onMouseLeave={() => setPaused(false)}
+              className="relative aspect-[4/5] rounded-[2.25rem] overflow-hidden shadow-soft border border-white/60 bg-ink/10"
+            >
+              <AnimatePresence mode="sync">
+                <motion.img
+                  key={activeSlide.src}
+                  src={activeSlide.src}
+                  alt={activeSlide.caption}
+                  initial={{ opacity: 0, scale: 1.07 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 1.1, ease: "easeInOut" }}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              </AnimatePresence>
+              <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/15 to-transparent pointer-events-none" />
               <div className="absolute bottom-7 left-7 right-7 text-cream">
-                <div className="font-script text-3xl text-ember">Love without walls</div>
-                <div className="text-xs uppercase tracking-[0.22em] mt-1 text-cream/85">
-                  Community · Healing · Hope
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={activeSlide.caption}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.45 }}
+                  >
+                    <div className="font-script text-3xl text-ember">
+                      {activeSlide.caption}
+                    </div>
+                    <div className="text-xs uppercase tracking-[0.22em] mt-1 text-cream/85">
+                      {activeSlide.sub}
+                    </div>
+                  </motion.div>
+                </AnimatePresence>
+                <div className="mt-4 flex items-center gap-1.5">
+                  {HERO_SLIDES.map((s, i) => (
+                    <button
+                      key={s.src}
+                      type="button"
+                      onClick={() => setSlideIdx(i)}
+                      aria-label={`View slide ${i + 1}`}
+                      className={`h-1.5 rounded-full transition-all duration-300 ${
+                        i === slideIdx
+                          ? "w-7 bg-ember"
+                          : "w-2 bg-cream/40 hover:bg-cream/70"
+                      }`}
+                    />
+                  ))}
                 </div>
               </div>
-            </div>
+            </motion.div>
 
             <div className="absolute -top-5 -left-5 hidden sm:flex bg-card/95 backdrop-blur-md rounded-2xl shadow-soft p-3.5 items-center gap-3 border border-border/80">
               <img src="/logo.png" alt="" className="h-9 w-auto object-contain" />

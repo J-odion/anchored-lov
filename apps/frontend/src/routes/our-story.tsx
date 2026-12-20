@@ -17,6 +17,10 @@ const videos = [
 
 const igPosts = [
   {
+    url: "https://www.instagram.com/reel/DS1ts6piES6/?evlk=MXZvYTl0bnlxdDR6Zw==",
+    text: "✨ Highlights from our Community Healing Outreach — moments of grace, restoration, and love without walls. Watch the full outreach reel on Instagram.",
+  },
+  {
     url: "https://www.instagram.com/p/DYXLmoniNPU/?igsh=dzBmMno5Y2o3OW95",
     text: "You were not created to carry everyone’s emotions while silently neglecting your own. If you’ve been emotionally exhausted lately… this post may hit deeper than you expect. 🤍"
   },
